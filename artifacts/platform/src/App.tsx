@@ -325,6 +325,7 @@ function ToolWindow({
                 isExpanded={panel.expandedCards.includes(opt.id)}
                 onToggle={() => onToggleCard(opt.id)}
                 onRemove={() => onRemoveCard(opt.id)}
+                autoFill={"autoFill" in tool && !!tool.autoFill}
               />
             ))}
           </div>
