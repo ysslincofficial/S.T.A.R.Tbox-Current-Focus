@@ -3,8 +3,10 @@ import OpenAI from "openai";
 
 const router: IRouter = Router();
 
+// Groq is OpenAI-compatible — just swap base URL and key
 const openai = new OpenAI({
-  apiKey: process.env["OPENAI_API_KEY"],
+  apiKey: process.env["GROQ_API_KEY"],
+  baseURL: "https://api.groq.com/openai/v1",
 });
 
 const CULTURAL_FRAMEWORKS: Record<string, string> = {
