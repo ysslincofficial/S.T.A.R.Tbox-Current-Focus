@@ -34,7 +34,7 @@ _Describe the high-level user-facing capabilities of this app once they exist._
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- **Hard rule — accordion cards everywhere:** Every panel, without exception, uses the same structure: header + description sentence in the empty state, an Options dropdown (checklist with Select All + Auto-integrate toggle), and accordion cards when options are active. Accordion cards always have the expand/collapse chevron on the left and a close (×) on the right. No panel ever deviates from this pattern.
 
 ## Gotchas
 
