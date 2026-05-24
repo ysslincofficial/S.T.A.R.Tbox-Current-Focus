@@ -162,10 +162,30 @@ function OptionsPopover({
     return () => document.removeEventListener("mousedown", handler);
   }, [onClose]);
 
+  const allChecked = tool.options.every((o) => panel.checkedItems.includes(o.id));
+  const someChecked = tool.options.some((o) => panel.checkedItems.includes(o.id)) && !allChecked;
+
   return (
     <div ref={ref} className="absolute left-0 top-full mt-1 z-50 w-52 bg-white border border-gray-200 rounded-lg shadow-lg py-2">
       <p className="px-3 pb-1.5 text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Add Cards</p>
       <div className="px-3 space-y-2 pb-2">
+        {/* Select All */}
+        <label className="flex items-center gap-2 cursor-pointer group pb-1.5 border-b border-gray-100">
+          <input
+            type="checkbox"
+            checked={allChecked}
+            ref={(el) => { if (el) el.indeterminate = someChecked; }}
+            onChange={() => {
+              tool.options.forEach((o) => {
+                const isChecked = panel.checkedItems.includes(o.id);
+                if (allChecked ? isChecked : !isChecked) onCheckItem(o.id);
+              });
+            }}
+            className="w-3.5 h-3.5 rounded border-gray-300 accent-[#8dc63f] cursor-pointer"
+          />
+          <span className="text-xs font-semibold text-gray-700 group-hover:text-gray-900">Select All</span>
+        </label>
+
         {tool.options.map((opt) => (
           <label key={opt.id} className="flex items-center gap-2 cursor-pointer group">
             <input
