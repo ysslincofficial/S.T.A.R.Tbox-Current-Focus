@@ -5,8 +5,9 @@ import {
   RefreshCw, MapPin, Search, FileText, Save,
   ChevronDown, ChevronRight, X, GripVertical, Zap,
 } from "lucide-react";
-import { FrameworkAccordionCard, FRAMEWORK_REGIONS } from "./FrameworkPanel";
+import { FrameworkAccordionCard, FRAMEWORK_REGIONS, PipelineStatus } from "./FrameworkPanel";
 import { BrainstormAccordionCard, BRAINSTORM_CATEGORIES } from "./BrainstormPanel";
+import { IntegrationAccordionCard, INTEGRATION_OPTIONS } from "./IntegrationsPanel";
 import { GenerateCard } from "./SynthesizePanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 
@@ -30,15 +31,9 @@ const TOOLS = [
     options: FRAMEWORK_REGIONS.map((r) => ({ id: r.id, label: r.label, action: "", content: "" })),
   },
   {
-    name: "Integrations", icon: Puzzle,
-    description: "Connect external tools and automate data flows into your workspace.",
-    options: [
-      { id: "pulse",      label: "Pulse",            action: "Run Pulse",  content: "Monitor the internet and integrate findings across your workspace." },
-      { id: "scraper",    label: "Scraper",          action: "Add URL",    content: "Extract structured CSV data from any URL or RSS feed." },
-      { id: "webhooks",   label: "Webhooks",         action: "Add Webhook",content: "Set up event-driven triggers that notify external systems in real time." },
-      { id: "data-sync",  label: "Data Sync",        action: "Sync Now",   content: "Keep your data consistent across connected services automatically." },
-      { id: "auth",       label: "Third-party Auth", action: "Connect",    content: "Manage authentication flows with external identity providers." },
-    ],
+    name: "Integrations", icon: Puzzle, customCard: "integrations",
+    description: "Enter live data from external sources. Each card feeds directly into the Framework and Synthesize pipeline.",
+    options: INTEGRATION_OPTIONS.map((o) => ({ id: o.id, label: o.label, action: "", content: "" })),
   },
   {
     name: "Brainstorm", icon: Lightbulb, customCard: "brainstorm",
@@ -274,6 +269,7 @@ function ToolWindow({
   const activeOptions = tool.options.filter((o) => panel.checkedItems.includes(o.id));
   const isFramework = "customCard" in tool && tool.customCard === "framework";
   const isBrainstorm = "customCard" in tool && tool.customCard === "brainstorm";
+  const isIntegrations = "customCard" in tool && tool.customCard === "integrations";
   const isSynthesize = tool.name === "Synthesize";
 
   return (
@@ -317,65 +313,86 @@ function ToolWindow({
       <div className="flex-1 overflow-y-auto bg-white">
         {activeOptions.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full px-6 text-center">
+            {isFramework && (
+              <div className="w-full mb-4 text-left">
+                <PipelineStatus />
+              </div>
+            )}
             <p className="text-sm font-semibold text-gray-600 mb-1">{tool.name}</p>
             <p className="text-xs text-gray-400 leading-relaxed">{tool.description}</p>
           </div>
         ) : (
-          <div className="p-3">
-            {activeOptions.map((opt) => {
-              if (isFramework) {
-                const region = FRAMEWORK_REGIONS.find((r) => r.id === opt.id);
-                if (!region) return null;
+          <div className="pt-3">
+            {isFramework && <PipelineStatus />}
+            <div className="px-3 pb-3">
+              {activeOptions.map((opt) => {
+                if (isFramework) {
+                  const region = FRAMEWORK_REGIONS.find((r) => r.id === opt.id);
+                  if (!region) return null;
+                  return (
+                    <FrameworkAccordionCard
+                      key={opt.id}
+                      region={region}
+                      isExpanded={panel.expandedCards.includes(opt.id)}
+                      onToggle={() => onToggleCard(opt.id)}
+                      onRemove={() => onRemoveCard(opt.id)}
+                      activeFilters={activeFrameworkIds}
+                      onToggleFilter={toggleFrameworkFilter}
+                    />
+                  );
+                }
+                if (isIntegrations) {
+                  const option = INTEGRATION_OPTIONS.find((o) => o.id === opt.id);
+                  if (!option) return null;
+                  return (
+                    <IntegrationAccordionCard
+                      key={opt.id}
+                      option={option}
+                      isExpanded={panel.expandedCards.includes(opt.id)}
+                      onToggle={() => onToggleCard(opt.id)}
+                      onRemove={() => onRemoveCard(opt.id)}
+                    />
+                  );
+                }
+                if (isBrainstorm) {
+                  const category = BRAINSTORM_CATEGORIES.find((c) => c.id === opt.id);
+                  if (!category) return null;
+                  return (
+                    <BrainstormAccordionCard
+                      key={opt.id}
+                      category={category}
+                      isExpanded={panel.expandedCards.includes(opt.id)}
+                      onToggle={() => onToggleCard(opt.id)}
+                      onRemove={() => onRemoveCard(opt.id)}
+                    />
+                  );
+                }
+                if (isSynthesize) {
+                  return (
+                    <GenerateCard
+                      key={opt.id}
+                      isExpanded={panel.expandedCards.includes(opt.id)}
+                      onToggle={() => onToggleCard(opt.id)}
+                      onRemove={() => onRemoveCard(opt.id)}
+                      autoIntegrate={panel.autoIntegrate}
+                    />
+                  );
+                }
                 return (
-                  <FrameworkAccordionCard
+                  <AccordionCard
                     key={opt.id}
-                    region={region}
+                    label={opt.label}
+                    action={opt.action}
+                    content={opt.content}
                     isExpanded={panel.expandedCards.includes(opt.id)}
                     onToggle={() => onToggleCard(opt.id)}
                     onRemove={() => onRemoveCard(opt.id)}
-                    activeFilters={activeFrameworkIds}
-                    onToggleFilter={toggleFrameworkFilter}
-                  />
-                );
-              }
-              if (isBrainstorm) {
-                const category = BRAINSTORM_CATEGORIES.find((c) => c.id === opt.id);
-                if (!category) return null;
-                return (
-                  <BrainstormAccordionCard
-                    key={opt.id}
-                    category={category}
-                    isExpanded={panel.expandedCards.includes(opt.id)}
-                    onToggle={() => onToggleCard(opt.id)}
-                    onRemove={() => onRemoveCard(opt.id)}
-                  />
-                );
-              }
-              if (isSynthesize) {
-                return (
-                  <GenerateCard
-                    key={opt.id}
-                    isExpanded={panel.expandedCards.includes(opt.id)}
-                    onToggle={() => onToggleCard(opt.id)}
-                    onRemove={() => onRemoveCard(opt.id)}
+                    autoFill={"autoFill" in tool && !!tool.autoFill}
                     autoIntegrate={panel.autoIntegrate}
                   />
                 );
-              }
-              return (
-                <AccordionCard
-                  key={opt.id}
-                  label={opt.label}
-                  action={opt.action}
-                  content={opt.content}
-                  isExpanded={panel.expandedCards.includes(opt.id)}
-                  onToggle={() => onToggleCard(opt.id)}
-                  onRemove={() => onRemoveCard(opt.id)}
-                  autoFill={"autoFill" in tool && !!tool.autoFill}
-                  autoIntegrate={panel.autoIntegrate}
-                />
-              );
-            })}
+              })}
+            </div>
           </div>
         )}
       </div>

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ChevronDown, ChevronRight, X, Check } from "lucide-react";
+import { ChevronDown, ChevronRight, X, Check, FileText, Zap, GitMerge } from "lucide-react";
+import { useWorkspace } from "./WorkspaceContext";
 
 export interface FrameworkItem {
   id: string;
@@ -286,6 +286,60 @@ export const FRAMEWORK_REGIONS: FrameworkRegion[] = [
     ],
   },
 ];
+
+// Pipeline status strip — shown at top of Framework panel body
+export function PipelineStatus() {
+  const { ingestedFiles, notes, integrationTexts, brainstormWordCount, integrationWordCount, activeFrameworkIds } = useWorkspace();
+
+  const readyFiles = ingestedFiles.filter((f) => f.status === "ready").length;
+  const hasNotes = notes.trim().length > 0;
+  const liveSourceCount = Object.values(integrationTexts).filter((t) => t.trim()).length;
+  const hasContent = brainstormWordCount > 0 || integrationWordCount > 0;
+
+  return (
+    <div className="mx-3 mb-3 border border-gray-200 rounded-lg bg-gray-50 overflow-hidden">
+      <div className="px-3 py-2 border-b border-gray-200">
+        <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider">Pipeline</p>
+      </div>
+      <div className="px-3 py-2 space-y-1.5">
+        {/* Incoming: Brainstorm */}
+        <div className="flex items-center gap-2">
+          <FileText size={10} className={brainstormWordCount > 0 ? "text-[#8dc63f]" : "text-gray-300"} />
+          <span className="text-[10px] text-gray-500 flex-1">Brainstorm</span>
+          <span className={`text-[10px] font-medium ${brainstormWordCount > 0 ? "text-[#4a8a10]" : "text-gray-300"}`}>
+            {readyFiles > 0 || hasNotes
+              ? `${readyFiles} file${readyFiles !== 1 ? "s" : ""}${hasNotes ? " + notes" : ""} · ${brainstormWordCount}w`
+              : "no data"}
+          </span>
+        </div>
+
+        {/* Incoming: Integrations */}
+        <div className="flex items-center gap-2">
+          <Zap size={10} className={integrationWordCount > 0 ? "text-[#8dc63f]" : "text-gray-300"} />
+          <span className="text-[10px] text-gray-500 flex-1">Integrations</span>
+          <span className={`text-[10px] font-medium ${integrationWordCount > 0 ? "text-[#4a8a10]" : "text-gray-300"}`}>
+            {liveSourceCount > 0
+              ? `${liveSourceCount} source${liveSourceCount !== 1 ? "s" : ""} · ${integrationWordCount}w`
+              : "no data"}
+          </span>
+        </div>
+
+        {/* Divider */}
+        <div className="border-t border-gray-200 pt-1.5">
+          <div className="flex items-center gap-2">
+            <GitMerge size={10} className={hasContent ? "text-[#8dc63f]" : "text-gray-300"} />
+            <span className="text-[10px] text-gray-500 flex-1">→ Synthesize</span>
+            <span className={`text-[10px] font-medium ${hasContent ? "text-[#4a8a10]" : "text-gray-300"}`}>
+              {hasContent
+                ? `${brainstormWordCount + integrationWordCount}w · ${activeFrameworkIds.length || "default"} lens${activeFrameworkIds.length !== 1 ? "es" : ""}`
+                : "waiting for data"}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function FrameworkAccordionCard({
   region,

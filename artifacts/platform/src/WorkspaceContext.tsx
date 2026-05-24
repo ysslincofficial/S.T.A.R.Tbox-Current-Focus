@@ -12,14 +12,22 @@ export interface IngestedFile {
 }
 
 interface WorkspaceContextValue {
+  // Brainstorm — static
   ingestedFiles: IngestedFile[];
   addFile: (file: IngestedFile) => void;
   removeFile: (id: string) => void;
   notes: string;
   setNotes: (notes: string) => void;
-  fullText: string;
+  // Integrations — live
+  integrationTexts: Record<string, string>;
+  setIntegrationText: (id: string, text: string) => void;
+  // Framework
   activeFrameworkIds: string[];
   toggleFrameworkFilter: (id: string) => void;
+  // Derived — full context that flows to Synthesize
+  fullText: string;
+  brainstormWordCount: number;
+  integrationWordCount: number;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue>({
@@ -28,15 +36,20 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   removeFile: () => {},
   notes: "",
   setNotes: () => {},
-  fullText: "",
+  integrationTexts: {},
+  setIntegrationText: () => {},
   activeFrameworkIds: [],
   toggleFrameworkFilter: () => {},
+  fullText: "",
+  brainstormWordCount: 0,
+  integrationWordCount: 0,
 });
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [ingestedFiles, setIngestedFiles] = useState<IngestedFile[]>([]);
-  const [activeFrameworkIds, setActiveFrameworkIds] = useState<string[]>([]);
   const [notes, setNotes] = useState<string>("");
+  const [integrationTexts, setIntegrationTextsState] = useState<Record<string, string>>({});
+  const [activeFrameworkIds, setActiveFrameworkIds] = useState<string[]>([]);
 
   const addFile = useCallback((file: IngestedFile) => {
     setIngestedFiles((prev) => {
@@ -50,21 +63,52 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setIngestedFiles((prev) => prev.filter((f) => f.id !== id));
   }, []);
 
+  const setIntegrationText = useCallback((id: string, text: string) => {
+    setIntegrationTextsState((prev) => ({ ...prev, [id]: text }));
+  }, []);
+
   const toggleFrameworkFilter = useCallback((id: string) => {
     setActiveFrameworkIds((prev) =>
       prev.includes(id) ? prev.filter((f) => f !== id) : [...prev, id]
     );
   }, []);
 
+  // Brainstorm content
   const fileParts = ingestedFiles
     .filter((f) => f.content)
     .map((f) => `=== ${f.name} ===\n${f.content}`)
     .join("\n\n");
+  const brainstormText = [fileParts, notes.trim()].filter(Boolean).join("\n\n");
 
-  const fullText = [fileParts, notes.trim()].filter(Boolean).join("\n\n");
+  // Integration content
+  const integrationParts = Object.entries(integrationTexts)
+    .filter(([, t]) => t.trim())
+    .map(([id, t]) => `=== Live: ${id} ===\n${t}`)
+    .join("\n\n");
+
+  // Combined — Brainstorm + Integrations → through Framework → to Synthesize
+  const fullText = [brainstormText, integrationParts].filter(Boolean).join("\n\n");
+
+  const wordCount = (text: string) =>
+    text.trim() ? text.trim().split(/\s+/).length : 0;
 
   return (
-    <WorkspaceContext.Provider value={{ ingestedFiles, addFile, removeFile, notes, setNotes, fullText, activeFrameworkIds, toggleFrameworkFilter }}>
+    <WorkspaceContext.Provider
+      value={{
+        ingestedFiles,
+        addFile,
+        removeFile,
+        notes,
+        setNotes,
+        integrationTexts,
+        setIntegrationText,
+        activeFrameworkIds,
+        toggleFrameworkFilter,
+        fullText,
+        brainstormWordCount: wordCount(brainstormText),
+        integrationWordCount: wordCount(integrationParts),
+      }}
+    >
       {children}
     </WorkspaceContext.Provider>
   );
