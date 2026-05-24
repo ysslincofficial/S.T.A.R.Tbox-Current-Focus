@@ -486,8 +486,8 @@ export default function App() {
           </div>
         </div>
 
-        {/* Panel area */}
-        <div className="flex flex-1 min-h-0">
+        {/* Panel area — gray canvas with floating window cards */}
+        <div className="flex flex-1 min-h-0 bg-gray-100 p-3 gap-3 overflow-hidden">
           {openPanels.length === 0 ? (
             <div className="flex-1 flex items-center justify-center">
               <p className="text-sm text-gray-400">Select a tool or action to get started</p>
@@ -498,8 +498,8 @@ export default function App() {
               return (
                 <div
                   key={panel.toolName}
-                  className="flex flex-col min-w-0"
-                  style={{ width: `${100 / openPanels.length}%` }}
+                  className="flex flex-col min-w-0 bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden transition-all duration-200"
+                  style={{ width: `calc(${100 / openPanels.length}% - ${(openPanels.length - 1) * 12 / openPanels.length}px)` }}
                 >
                   <Panel
                     panel={panel}
