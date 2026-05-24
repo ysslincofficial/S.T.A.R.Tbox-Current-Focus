@@ -31,29 +31,28 @@
 }
 
 :root {
-  /* PowerShell navy blue palette */
-  --background: 216 100% 10%;
-  --foreground: 0 0% 94%;
-  --border: 213 60% 25%;
-  --input: 213 60% 20%;
-  --ring: 201 100% 55%;
-  --card: 216 90% 13%;
-  --card-foreground: 0 0% 94%;
-  --popover: 216 90% 11%;
-  --popover-foreground: 0 0% 94%;
-  --primary: 201 100% 55%;
-  --primary-foreground: 216 100% 10%;
-  --secondary: 213 60% 20%;
-  --secondary-foreground: 0 0% 94%;
-  --muted: 213 50% 18%;
-  --muted-foreground: 213 30% 65%;
-  --accent: 213 60% 22%;
-  --accent-foreground: 0 0% 94%;
+  --background: 0 0% 100%;
+  --foreground: 222 47% 11%;
+  --border: 214 32% 91%;
+  --input: 214 32% 91%;
+  --ring: 87 65% 43%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+  --primary: 87 65% 43%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 210 40% 96%;
+  --secondary-foreground: 222 47% 11%;
+  --muted: 210 40% 96%;
+  --muted-foreground: 215 16% 47%;
+  --accent: 210 40% 96%;
+  --accent-foreground: 222 47% 11%;
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
-  --app-font-sans: 'Consolas', 'Cascadia Code', 'Courier New', monospace;
-  --app-font-mono: 'Consolas', 'Cascadia Code', 'Courier New', monospace;
-  --radius: 0.25rem;
+  --app-font-sans: 'Inter', system-ui, sans-serif;
+  --app-font-mono: Menlo, monospace;
+  --radius: 0.375rem;
 }
 
 @layer base {
@@ -61,21 +60,6 @@
     @apply border-border box-border;
   }
   body {
-    @apply bg-background text-foreground font-mono antialiased;
+    @apply bg-background text-foreground font-sans antialiased;
   }
-}
-
-/* PowerShell scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #012456;
-}
-::-webkit-scrollbar-thumb {
-  background: #2a5fa5;
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #00a8e8;
 }

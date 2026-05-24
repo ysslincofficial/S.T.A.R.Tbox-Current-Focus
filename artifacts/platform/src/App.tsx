@@ -167,13 +167,11 @@ function OptionsPopover({
   const someChecked = tool.options.some((o) => panel.checkedItems.includes(o.id)) && !allChecked;
 
   return (
-    <div ref={ref} className="absolute left-0 top-full mt-1 z-50 w-52 border rounded shadow-lg py-2"
-      style={{ background: "#0d2a52", borderColor: "#2a5fa5" }}>
-      <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider" style={{ color: "#00a8e8" }}>
-        Add Cards
-      </p>
+    <div ref={ref} className="absolute left-0 top-full mt-1 z-50 w-52 bg-white border border-gray-200 rounded-lg shadow-lg py-2">
+      <p className="px-3 pb-1.5 text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Add Cards</p>
       <div className="px-3 space-y-2 pb-2">
-        <label className="flex items-center gap-2 cursor-pointer group pb-1.5 border-b" style={{ borderColor: "#1e4a80" }}>
+        {/* Select All */}
+        <label className="flex items-center gap-2 cursor-pointer group pb-1.5 border-b border-gray-100">
           <input
             type="checkbox"
             checked={allChecked}
@@ -184,10 +182,9 @@ function OptionsPopover({
                 if (allChecked ? isChecked : !isChecked) onCheckItem(o.id);
               });
             }}
-            className="w-3.5 h-3.5 cursor-pointer"
-            style={{ accentColor: "#00a8e8" }}
+            className="w-3.5 h-3.5 rounded border-gray-300 accent-[#8dc63f] cursor-pointer"
           />
-          <span className="text-xs font-semibold" style={{ color: "#e8f4fd" }}>Select All</span>
+          <span className="text-xs font-semibold text-gray-700 group-hover:text-gray-900">Select All</span>
         </label>
 
         {tool.options.map((opt) => (
@@ -196,22 +193,20 @@ function OptionsPopover({
               type="checkbox"
               checked={panel.checkedItems.includes(opt.id)}
               onChange={() => onCheckItem(opt.id)}
-              className="w-3.5 h-3.5 cursor-pointer"
-              style={{ accentColor: "#00a8e8" }}
+              className="w-3.5 h-3.5 rounded border-gray-300 accent-[#8dc63f] cursor-pointer"
             />
-            <span className="text-xs" style={{ color: "#c8dff0" }}>{opt.label}</span>
+            <span className="text-xs text-gray-700 group-hover:text-gray-900">{opt.label}</span>
           </label>
         ))}
       </div>
-      <div className="border-t pt-2 px-3 flex items-center justify-between" style={{ borderColor: "#1e4a80" }}>
+      <div className="border-t border-gray-100 pt-2 px-3 flex items-center justify-between">
         <div className="flex items-center gap-1.5">
-          <Zap size={11} style={{ color: "#ffff00" }} />
-          <span className="text-xs" style={{ color: "#c8dff0" }}>Auto Integrate</span>
+          <Zap size={11} className="text-[#8dc63f]" />
+          <span className="text-xs text-gray-600">Auto Integrate</span>
         </div>
         <button
           onClick={onToggleAutoIntegrate}
-          className="relative inline-flex h-5 w-9 items-center rounded-full transition-colors"
-          style={{ background: panel.autoIntegrate ? "#00a8e8" : "#1e3a5f" }}
+          className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${panel.autoIntegrate ? "bg-[#8dc63f]" : "bg-gray-200"}`}
         >
           <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${panel.autoIntegrate ? "translate-x-4" : "translate-x-1"}`} />
         </button>
@@ -227,28 +222,24 @@ function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove 
   isExpanded: boolean; onToggle: () => void; onRemove: () => void;
 }) {
   return (
-    <div className="border rounded overflow-hidden mb-2 shadow-sm"
-      style={{ borderColor: "#2a5fa5", background: "#0a1e3d" }}>
+    <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
       <div className="flex items-center px-3 py-2">
         <button onClick={onToggle} className="flex items-center gap-1.5 flex-1 text-left">
           {isExpanded
-            ? <ChevronDown size={13} className="shrink-0" style={{ color: "#00a8e8" }} />
-            : <ChevronRight size={13} className="shrink-0" style={{ color: "#00a8e8" }} />}
-          <span className="text-xs font-semibold" style={{ color: "#e8f4fd" }}>{label}</span>
+            ? <ChevronDown size={13} className="text-gray-400 shrink-0" />
+            : <ChevronRight size={13} className="text-gray-400 shrink-0" />}
+          <span className="text-xs font-semibold text-gray-800">{label}</span>
         </button>
-        <button onClick={onRemove} className="ml-2 transition-colors" style={{ color: "#4a7aaa" }}>
+        <button onClick={onRemove} className="ml-2 text-gray-300 hover:text-gray-500 transition-colors">
           <X size={12} />
         </button>
       </div>
       {isExpanded && (
-        <div className="px-3 pb-3 pt-1 border-t" style={{ borderColor: "#1e3a5f" }}>
-          <button
-            className="mb-2.5 px-3 py-1 text-xs font-medium rounded transition-colors"
-            style={{ background: "#00a8e8", color: "#012456" }}
-          >
+        <div className="px-3 pb-3 pt-1 border-t border-gray-100">
+          <button className="mb-2.5 px-3 py-1 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors">
             {action}
           </button>
-          <p className="text-xs leading-relaxed" style={{ color: "#8ab8d8" }}>{content}</p>
+          <p className="text-xs text-gray-500 leading-relaxed">{content}</p>
         </div>
       )}
     </div>
@@ -275,28 +266,25 @@ function ToolWindow({
 
   return (
     <div className="flex flex-col h-full">
-      {/* Window title bar — classic PowerShell blue header */}
-      <div className="flex items-center gap-2 px-3 py-2 shrink-0" style={{ background: "#012456", borderBottom: "1px solid #2a5fa5" }}>
-        <div className="w-3.5 h-3.5 rounded-sm shrink-0 border" style={{ borderColor: "#4a8ac4", background: "#1a4a7a" }} />
-        <GripVertical size={13} className="shrink-0 cursor-grab" style={{ color: "#4a7aaa" }} />
+      {/* Window title bar */}
+      <div className="flex items-center gap-2 px-3 py-2.5 border-b border-gray-200 bg-white shrink-0">
+        <div className="w-4 h-4 rounded-full border-2 border-gray-300 shrink-0" />
+        <GripVertical size={13} className="text-gray-300 shrink-0 cursor-grab" />
         <div className="flex items-center gap-1.5 flex-1 min-w-0">
-          <Icon size={13} strokeWidth={1.75} className="shrink-0" style={{ color: "#00a8e8" }} />
-          <span className="text-xs font-bold truncate" style={{ color: "#ffffff", fontFamily: "Consolas, monospace" }}>
-            PS &gt; {panel.toolName}
-          </span>
+          <Icon size={13} strokeWidth={1.75} className="text-gray-500 shrink-0" />
+          <span className="text-xs font-semibold text-gray-800 truncate">{panel.toolName}</span>
         </div>
-        <button onClick={onClose} className="transition-colors shrink-0" style={{ color: "#4a7aaa" }}>
+        <button onClick={onClose} className="text-gray-300 hover:text-gray-500 transition-colors shrink-0">
           <X size={13} />
         </button>
       </div>
 
       {/* Options bar */}
-      <div className="px-3 py-2 shrink-0" style={{ background: "#0a1e3d", borderBottom: "1px solid #1e3a5f" }}>
+      <div className="px-3 py-2 border-b border-gray-100 bg-white shrink-0">
         <div className="relative inline-block">
           <button
             onClick={onToggleOptions}
-            className="flex items-center gap-1 px-3 py-1 text-xs font-medium rounded transition-colors"
-            style={{ background: "#00a8e8", color: "#012456" }}
+            className="flex items-center gap-1 px-3 py-1 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors"
           >
             Options
             <ChevronDown size={10} className={`transition-transform ${panel.optionsOpen ? "rotate-180" : ""}`} />
@@ -314,18 +302,13 @@ function ToolWindow({
       </div>
 
       {/* Window body */}
-      <div className="flex-1 overflow-y-auto" style={{ background: "#0d2240" }}>
+      <div className="flex-1 overflow-y-auto bg-white">
         {tool.name === "Synthesize" ? (
           <SynthesizeContent />
         ) : activeOptions.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full px-6 text-center">
-            <p className="text-xs font-bold mb-1" style={{ color: "#00a8e8" }}>
-              PS &gt; {tool.name.toLowerCase()}
-            </p>
-            <p className="text-xs leading-relaxed" style={{ color: "#5a8aaa" }}>{tool.description}</p>
-            <p className="text-xs mt-3" style={{ color: "#3a6080" }}>
-              Use <span style={{ color: "#ffff00" }}>Options</span> to add cards_
-            </p>
+            <p className="text-sm font-semibold text-gray-600 mb-1">{tool.name}</p>
+            <p className="text-xs text-gray-400 leading-relaxed">{tool.description}</p>
           </div>
         ) : (
           <div className="p-3">
@@ -365,39 +348,22 @@ export default function App() {
   };
 
   const N = openPanels.length;
-  const GAP = 8;
+  const GAP = 8; // px gap between windows
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden" style={{ background: "#012456", fontFamily: "Consolas, 'Cascadia Code', monospace" }}>
-
-      {/* ── Title bar (mimics Windows terminal chrome) ── */}
-      <div className="flex items-center px-4 py-1.5 shrink-0" style={{ background: "#062d6e", borderBottom: "1px solid #1a4a8a" }}>
-        <span className="text-xs font-bold mr-2" style={{ color: "#00a8e8" }}>⚡</span>
-        <span className="text-xs font-bold" style={{ color: "#ffffff" }}>Windows PowerShell</span>
-        <span className="text-xs ml-2" style={{ color: "#5a8aaa" }}>— Strategic Workspace</span>
-      </div>
+    <div className="h-screen bg-white flex flex-col font-sans overflow-hidden">
 
       {/* ── Toolbar ── */}
-      <div className="flex items-start gap-3 px-5 pt-3 pb-2 flex-wrap shrink-0" style={{ background: "#012456", borderBottom: "1px solid #0a3060" }}>
+      <div className="flex items-start gap-4 px-6 pt-4 pb-2 flex-wrap shrink-0">
         {TOOLS.map((tool) => {
           const Icon = tool.icon;
           const isActive = openPanels.some((p) => p.toolName === tool.name);
           return (
-            <button key={tool.name} onClick={() => toggleTool(tool.name)} className="flex flex-col items-center gap-1 group">
-              <div
-                className="w-12 h-12 rounded flex items-center justify-center transition-all duration-150"
-                style={{
-                  background: isActive ? "#00a8e8" : "#0a2a50",
-                  border: isActive ? "2px solid #00a8e8" : "2px solid #1e4a80",
-                  boxShadow: isActive ? "0 0 8px #00a8e866" : "none",
-                }}
-              >
-                <Icon size={20} strokeWidth={1.75} color={isActive ? "#012456" : "#00a8e8"} />
+            <button key={tool.name} onClick={() => toggleTool(tool.name)} className="flex flex-col items-center gap-1.5 group">
+              <div className={`w-14 h-14 rounded-full flex items-center justify-center transition-all duration-150 ${isActive ? "bg-[#6aaa1e] ring-2 ring-[#6aaa1e] ring-offset-1" : "bg-[#8dc63f] group-hover:bg-[#7ab535]"}`}>
+                <Icon size={22} strokeWidth={1.75} color="#000" />
               </div>
-              <span
-                className="text-[10px] leading-tight text-center"
-                style={{ color: isActive ? "#00a8e8" : "#8ab8d8", fontWeight: isActive ? 700 : 400 }}
-              >
+              <span className={`text-[11px] leading-tight ${isActive ? "font-semibold text-[#5a9a18]" : "text-gray-700"}`}>
                 {tool.name}
               </span>
             </button>
@@ -406,51 +372,38 @@ export default function App() {
       </div>
 
       {/* ── Workspace ── */}
-      <div className="mx-3 mb-3 flex flex-col flex-1 min-h-0 rounded border" style={{ borderColor: "#1e4a80", background: "#071a38" }}>
+      <div className="mx-4 mb-4 border border-gray-200 rounded flex flex-col flex-1 min-h-0">
 
         {/* Workspace header */}
-        <div className="flex items-center justify-between px-3 py-2 shrink-0" style={{ background: "#071a38", borderBottom: "1px solid #1e3a5f" }}>
+        <div className="flex items-center justify-between px-3 py-2 border-b border-gray-200 shrink-0 bg-white">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold" style={{ color: "#00a8e8" }}>PS C:\Workspace&gt;</span>
-            <span className="text-xs" style={{ color: "#5a8aaa" }}>_</span>
+            <div className="w-4 h-4 border border-gray-300 rounded-sm" />
+            <span className="text-sm font-semibold text-gray-800">Your Workspace</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <button className="flex items-center gap-1 px-2.5 py-1 text-xs rounded transition-colors border"
-              style={{ borderColor: "#1e4a80", color: "#8ab8d8", background: "#0a1e3d" }}>
-              <RefreshCw size={11} style={{ color: "#00a8e8" }} /> Syncing...
+            <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 text-gray-600">
+              <RefreshCw size={11} className="text-blue-500" /> Syncing...
             </button>
-            <button className="flex items-center gap-1 px-2.5 py-1 text-xs rounded transition-colors border"
-              style={{ borderColor: "#1e4a80", color: "#8ab8d8", background: "#0a1e3d" }}>
-              <MapPin size={11} /> Set-Location
+            <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 text-gray-600">
+              <MapPin size={11} /> Set location
             </button>
-            <button className="flex items-center gap-1 px-2.5 py-1 text-xs rounded transition-colors border"
-              style={{ borderColor: "#1e4a80", color: "#00a8e8", background: "#0d2a52" }}>
-              <Search size={11} /> Select-String
+            <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 bg-[#f0f8e8] text-gray-600">
+              <Search size={11} /> Search
             </button>
-            <button className="flex items-center gap-1 px-2.5 py-1 text-xs rounded transition-colors border"
-              style={{ borderColor: "#1e4a80", color: "#00a8e8", background: "#0d2a52" }}>
-              <FileText size={11} /> Get-Content <ChevronDown size={10} />
+            <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 bg-[#f0f8e8] text-gray-600">
+              <FileText size={11} /> Document <ChevronDown size={10} />
             </button>
-            <button className="flex items-center gap-1 px-2.5 py-1 text-xs rounded transition-colors border"
-              style={{ borderColor: "#1e4a80", color: "#ffff00", background: "#0d2a52" }}>
-              <Save size={11} /> Export-Data <ChevronDown size={10} />
+            <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 bg-[#f0f8e8] text-gray-600">
+              <Save size={11} /> Save <ChevronDown size={10} />
             </button>
           </div>
         </div>
 
-        {/* Canvas — dark terminal desktop where windows live */}
-        <div className="relative flex-1 min-h-0 overflow-hidden" style={{ background: "#061428" }}>
+        {/* Canvas — gray desktop where windows live */}
+        <div className="relative flex-1 min-h-0 bg-gray-100 overflow-hidden">
           {N === 0 ? (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
-              <p className="text-xs" style={{ color: "#2a5a8a" }}>
-                Windows PowerShell
-              </p>
-              <p className="text-xs" style={{ color: "#2a5a8a" }}>
-                Copyright (C) Microsoft Corporation. All rights reserved.
-              </p>
-              <p className="text-sm mt-4" style={{ color: "#4a8aaa" }}>
-                Select a module above to begin_
-              </p>
+            <div className="absolute inset-0 flex items-center justify-center">
+              <p className="text-sm text-gray-400">Select a tool or action to get started</p>
             </div>
           ) : (
             openPanels.map((panel, i) => {
@@ -461,13 +414,11 @@ export default function App() {
               return (
                 <div
                   key={panel.toolName}
-                  className="absolute top-3 bottom-3 rounded overflow-hidden shadow-lg"
+                  className="absolute top-3 bottom-3 bg-white border border-gray-200 rounded-lg shadow-md overflow-hidden"
                   style={{
                     width: `calc(${100 / N}% - ${extraPerWindow}px)`,
                     left: `calc(${i * (100 / N)}% + ${leftOffset}px)`,
                     transition: "left 0.2s ease, width 0.2s ease",
-                    border: "1px solid #2a5fa5",
-                    boxShadow: "0 4px 20px #00000088",
                   }}
                 >
                   <ToolWindow
