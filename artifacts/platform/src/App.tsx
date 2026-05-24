@@ -8,6 +8,7 @@ import {
 import { FrameworkAccordionCard, FRAMEWORK_REGIONS, PipelineStatus } from "./FrameworkPanel";
 import { BrainstormAccordionCard, BRAINSTORM_CATEGORIES } from "./BrainstormPanel";
 import { IntegrationAccordionCard, INTEGRATION_OPTIONS } from "./IntegrationsPanel";
+import { EcosystemAccordionCard, ECOSYSTEM_CARDS } from "./EcosystemPanel";
 import { GenerateCard } from "./SynthesizePanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 
@@ -48,15 +49,9 @@ const TOOLS = [
     ],
   },
   {
-    name: "Ecosystem", icon: Globe,
-    description: "Map the players, forces, and relationships shaping your market.",
-    options: [
-      { id: "market-map",   label: "Market Map",            action: "Build Map",    content: "Plot the key players, segments, and dynamics of your market." },
-      { id: "stakeholders", label: "Stakeholders",          action: "Add Stakeholder",content: "Identify and manage relationships with everyone who matters." },
-      { id: "partnerships", label: "Partnerships",          action: "Log Partner",  content: "Track and develop strategic alliances that extend your reach." },
-      { id: "competitive",  label: "Competitive Landscape", action: "Analyse",      content: "Monitor competitors and understand your differentiated position." },
-      { id: "trends",       label: "Trends",                action: "Track Trends", content: "Stay ahead of macro and micro shifts shaping your ecosystem." },
-    ],
+    name: "Ecosystem", icon: Globe, customCard: "ecosystem",
+    description: "Map intelligence across business, community, cultural, and ecological dimensions.",
+    options: ECOSYSTEM_CARDS.map((c) => ({ id: c.id, label: c.label, action: "", content: "" })),
   },
   {
     name: "Recommendations", icon: Star,
@@ -259,6 +254,7 @@ function ToolWindow({
   const isFramework = "customCard" in tool && tool.customCard === "framework";
   const isBrainstorm = "customCard" in tool && tool.customCard === "brainstorm";
   const isIntegrations = "customCard" in tool && tool.customCard === "integrations";
+  const isEcosystem = "customCard" in tool && tool.customCard === "ecosystem";
   const isSynthesize = tool.name === "Synthesize";
 
   return (
@@ -337,6 +333,19 @@ function ToolWindow({
                     <IntegrationAccordionCard
                       key={opt.id}
                       option={option}
+                      isExpanded={panel.expandedCards.includes(opt.id)}
+                      onToggle={() => onToggleCard(opt.id)}
+                      onRemove={() => onRemoveCard(opt.id)}
+                    />
+                  );
+                }
+                if (isEcosystem) {
+                  const card = ECOSYSTEM_CARDS.find((c) => c.id === opt.id);
+                  if (!card) return null;
+                  return (
+                    <EcosystemAccordionCard
+                      key={opt.id}
+                      card={card}
                       isExpanded={panel.expandedCards.includes(opt.id)}
                       onToggle={() => onToggleCard(opt.id)}
                       onRemove={() => onRemoveCard(opt.id)}
