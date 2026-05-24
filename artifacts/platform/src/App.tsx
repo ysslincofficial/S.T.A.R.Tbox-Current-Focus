@@ -10,14 +10,14 @@ import {
 
 const TOOLS = [
   {
-    name: "Identity", icon: User,
-    description: "Use Options to add cards for your profile sections.",
+    name: "Identity", icon: User, autoFill: true,
+    description: "Your identity profile is built automatically as you work — the system reads across your panels and fills these cards for you.",
     options: [
-      { id: "brand-voice",      label: "Brand Voice",       action: "Define Voice",    content: "Set the tone, personality, and language your brand uses across all communications." },
-      { id: "visual-identity",  label: "Visual Identity",   action: "Upload Assets",   content: "Manage your logo, colour palette, typography, and visual system." },
-      { id: "mission",          label: "Mission Statement", action: "Write Mission",    content: "Articulate the core purpose and direction of your organisation." },
-      { id: "values",           label: "Core Values",       action: "Add Values",      content: "Establish the principles that guide every decision and behaviour." },
-      { id: "personas",         label: "Personas",          action: "Create Persona",  content: "Build detailed profiles of your key audience segments." },
+      { id: "brand-voice",      label: "Brand Voice",       action: "", content: "" },
+      { id: "visual-identity",  label: "Visual Identity",   action: "", content: "" },
+      { id: "mission",          label: "Mission Statement", action: "", content: "" },
+      { id: "values",           label: "Core Values",       action: "", content: "" },
+      { id: "personas",         label: "Personas",          action: "", content: "" },
     ],
   },
   {
@@ -216,9 +216,10 @@ function OptionsPopover({
 
 // ── Accordion Card ─────────────────────────────────────────────────────────────
 
-function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove }: {
+function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove, autoFill = false }: {
   label: string; action: string; content: string;
   isExpanded: boolean; onToggle: () => void; onRemove: () => void;
+  autoFill?: boolean;
 }) {
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
@@ -235,10 +236,16 @@ function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove 
       </div>
       {isExpanded && (
         <div className="px-3 pb-3 pt-1 border-t border-gray-100">
-          <button className="mb-2.5 px-3 py-1 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors">
-            {action}
-          </button>
-          <p className="text-xs text-gray-500 leading-relaxed">{content}</p>
+          {autoFill ? (
+            <p className="text-xs text-gray-400 italic leading-relaxed">Listening from workspace — will update as you work…</p>
+          ) : (
+            <>
+              <button className="mb-2.5 px-3 py-1 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors">
+                {action}
+              </button>
+              <p className="text-xs text-gray-500 leading-relaxed">{content}</p>
+            </>
+          )}
         </div>
       )}
     </div>
