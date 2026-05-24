@@ -5,6 +5,7 @@ import {
   RefreshCw, MapPin, Search, FileText, Save,
   ChevronDown, ChevronRight, X, GripVertical, Zap,
 } from "lucide-react";
+import { FrameworkAccordionCard, FRAMEWORK_REGIONS } from "./FrameworkPanel";
 
 // ── Tool definitions ──────────────────────────────────────────────────────────
 
@@ -21,15 +22,9 @@ const TOOLS = [
     ],
   },
   {
-    name: "Framework", icon: BarChart2,
-    description: "Apply strategic lenses and analysis frameworks to your workspace.",
-    options: [
-      { id: "library",     label: "Library",           action: "Browse Library", content: "Access a curated collection of proven strategic frameworks and models." },
-      { id: "cultural",    label: "Cultural",          action: "Run Analysis",   content: "Analyse cultural context and market dynamics that shape your strategy." },
-      { id: "templates",   label: "Templates",         action: "Use Template",   content: "Apply pre-built templates to structure your strategic thinking quickly." },
-      { id: "value-prop",  label: "Value Proposition", action: "Build Canvas",   content: "Clarify the unique benefit you offer each customer segment." },
-      { id: "biz-model",   label: "Business Model",    action: "Map Model",      content: "Map out how you create, deliver, and capture value." },
-    ],
+    name: "Framework", icon: BarChart2, customCard: "framework",
+    description: "Select knowledge traditions as filters to inform your decision-making process.",
+    options: FRAMEWORK_REGIONS.map((r) => ({ id: r.id, label: r.label, action: "", content: "" })),
   },
   {
     name: "Integrations", icon: Puzzle,
@@ -140,6 +135,7 @@ interface PanelState {
   checkedItems: string[];
   autoIntegrate: boolean;
   expandedCards: string[];
+  frameworkFilters: string[];
 }
 
 // ── Options Popover ────────────────────────────────────────────────────────────
@@ -256,7 +252,7 @@ function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove,
 
 function ToolWindow({
   panel, tool, onClose, onToggleOptions,
-  onCheckItem, onToggleAutoIntegrate, onToggleCard, onRemoveCard,
+  onCheckItem, onToggleAutoIntegrate, onToggleCard, onRemoveCard, onToggleFrameworkFilter,
 }: {
   panel: PanelState;
   tool: (typeof TOOLS)[0];
@@ -266,9 +262,11 @@ function ToolWindow({
   onToggleAutoIntegrate: () => void;
   onToggleCard: (id: string) => void;
   onRemoveCard: (id: string) => void;
+  onToggleFrameworkFilter: (id: string) => void;
 }) {
   const Icon = tool.icon;
   const activeOptions = tool.options.filter((o) => panel.checkedItems.includes(o.id));
+  const isFramework = "customCard" in tool && tool.customCard === "framework";
 
   return (
     <div className="flex flex-col h-full">
@@ -316,18 +314,35 @@ function ToolWindow({
           </div>
         ) : (
           <div className="p-3">
-            {activeOptions.map((opt) => (
-              <AccordionCard
-                key={opt.id}
-                label={opt.label}
-                action={opt.action}
-                content={opt.content}
-                isExpanded={panel.expandedCards.includes(opt.id)}
-                onToggle={() => onToggleCard(opt.id)}
-                onRemove={() => onRemoveCard(opt.id)}
-                autoFill={"autoFill" in tool && !!tool.autoFill}
-              />
-            ))}
+            {activeOptions.map((opt) => {
+              if (isFramework) {
+                const region = FRAMEWORK_REGIONS.find((r) => r.id === opt.id);
+                if (!region) return null;
+                return (
+                  <FrameworkAccordionCard
+                    key={opt.id}
+                    region={region}
+                    isExpanded={panel.expandedCards.includes(opt.id)}
+                    onToggle={() => onToggleCard(opt.id)}
+                    onRemove={() => onRemoveCard(opt.id)}
+                    activeFilters={panel.frameworkFilters}
+                    onToggleFilter={onToggleFrameworkFilter}
+                  />
+                );
+              }
+              return (
+                <AccordionCard
+                  key={opt.id}
+                  label={opt.label}
+                  action={opt.action}
+                  content={opt.content}
+                  isExpanded={panel.expandedCards.includes(opt.id)}
+                  onToggle={() => onToggleCard(opt.id)}
+                  onRemove={() => onRemoveCard(opt.id)}
+                  autoFill={"autoFill" in tool && !!tool.autoFill}
+                />
+              );
+            })}
           </div>
         )}
       </div>
@@ -344,7 +359,7 @@ export default function App() {
     setOpenPanels((prev) => {
       const exists = prev.find((p) => p.toolName === toolName);
       if (exists) return prev.filter((p) => p.toolName !== toolName);
-      return [...prev, { toolName, optionsOpen: false, checkedItems: [], autoIntegrate: false, expandedCards: [] }];
+      return [...prev, { toolName, optionsOpen: false, checkedItems: [], autoIntegrate: false, expandedCards: [], frameworkFilters: [] }];
     });
   };
 
@@ -458,6 +473,14 @@ export default function App() {
                         ...p,
                         checkedItems: p.checkedItems.filter((i) => i !== id),
                         expandedCards: p.expandedCards.filter((i) => i !== id),
+                      }))
+                    }
+                    onToggleFrameworkFilter={(id) =>
+                      updatePanel(panel.toolName, (p) => ({
+                        ...p,
+                        frameworkFilters: p.frameworkFilters.includes(id)
+                          ? p.frameworkFilters.filter((f) => f !== id)
+                          : [...p.frameworkFilters, id],
                       }))
                     }
                   />
