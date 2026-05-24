@@ -73,14 +73,11 @@ export function SynthesizeContent({ onCardsGenerated }: SynthesizePanelProps) {
   void onCardsGenerated;
 
   return (
-    <div className="flex flex-col h-full overflow-y-auto">
+    <div className="flex flex-col h-full overflow-y-auto justify-center items-center">
       <div className="p-4 space-y-2">
-        <h2 className="text-sm font-semibold text-gray-800">Synthesize</h2>
-        <p className="text-xs text-gray-500 leading-relaxed">
-          Distil insights from your workspace content by applying diverse cultural and analytical frameworks to surface patterns, tensions, and actionable findings.
-        </p>
+        <h2 className="text-sm font-semibold text-gray-800 text-center">Synthesize</h2>
+        <p className="text-xs text-gray-500 leading-relaxed text-center">Gather information from the previous panels </p>
       </div>
-
       {cards.length > 0 && (
         <div className="p-3">
           {cards.map((card) => (
