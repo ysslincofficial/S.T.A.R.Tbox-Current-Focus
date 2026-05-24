@@ -408,6 +408,8 @@ export default function App() {
           ) : (
             openPanels.map((panel, i) => {
               const tool = TOOLS.find((t) => t.name === panel.toolName)!;
+              // Each window: equal share of width minus gaps and edge padding
+              // Total padding: 6px (3px each side). Total gaps: (N-1)*GAP
               const extraPerWindow = (6 + (N - 1) * GAP) / N;
               const leftOffset = 3 + i * GAP - i * extraPerWindow;
 
