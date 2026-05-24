@@ -6,6 +6,7 @@ import {
   ChevronDown, ChevronRight, X, GripVertical, Zap,
 } from "lucide-react";
 import { SynthesizeContent } from "./SynthesizePanel";
+import { IdentityContent } from "./IdentityPanel";
 
 // ── Tool definitions ──────────────────────────────────────────────────────────
 
@@ -279,31 +280,35 @@ function ToolWindow({
         </button>
       </div>
 
-      {/* Options bar */}
-      <div className="px-3 py-2 border-b border-gray-100 bg-white shrink-0">
-        <div className="relative inline-block">
-          <button
-            onClick={onToggleOptions}
-            className="flex items-center gap-1 px-3 py-1 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors"
-          >
-            Options
-            <ChevronDown size={10} className={`transition-transform ${panel.optionsOpen ? "rotate-180" : ""}`} />
-          </button>
-          {panel.optionsOpen && (
-            <OptionsPopover
-              tool={tool}
-              panel={panel}
-              onCheckItem={onCheckItem}
-              onToggleAutoIntegrate={onToggleAutoIntegrate}
-              onClose={onToggleOptions}
-            />
-          )}
+      {/* Options bar — hidden for auto-managed panels */}
+      {tool.name !== "Identity" && tool.name !== "Synthesize" && (
+        <div className="px-3 py-2 border-b border-gray-100 bg-white shrink-0">
+          <div className="relative inline-block">
+            <button
+              onClick={onToggleOptions}
+              className="flex items-center gap-1 px-3 py-1 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors"
+            >
+              Options
+              <ChevronDown size={10} className={`transition-transform ${panel.optionsOpen ? "rotate-180" : ""}`} />
+            </button>
+            {panel.optionsOpen && (
+              <OptionsPopover
+                tool={tool}
+                panel={panel}
+                onCheckItem={onCheckItem}
+                onToggleAutoIntegrate={onToggleAutoIntegrate}
+                onClose={onToggleOptions}
+              />
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Window body */}
       <div className="flex-1 overflow-y-auto bg-white">
-        {tool.name === "Synthesize" ? (
+        {tool.name === "Identity" ? (
+          <IdentityContent />
+        ) : tool.name === "Synthesize" ? (
           <SynthesizeContent />
         ) : activeOptions.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full px-6 text-center">
