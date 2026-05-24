@@ -278,13 +278,12 @@ function ToolWindow({
           <X size={13} />
         </button>
       </div>
-
       {/* Options bar */}
       <div className="px-3 py-2 border-b border-gray-100 bg-white shrink-0">
         <div className="relative inline-block">
           <button
             onClick={onToggleOptions}
-            className="flex items-center gap-1 px-3 py-1 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors"
+            className="flex items-center gap-1 px-3 py-1 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors text-right"
           >
             Options
             <ChevronDown size={10} className={`transition-transform ${panel.optionsOpen ? "rotate-180" : ""}`} />
@@ -300,7 +299,6 @@ function ToolWindow({
           )}
         </div>
       </div>
-
       {/* Window body */}
       <div className="flex-1 overflow-y-auto bg-white">
         {tool.name === "Synthesize" ? (
