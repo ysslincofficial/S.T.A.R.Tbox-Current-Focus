@@ -6,6 +6,8 @@ import {
   ChevronDown, ChevronRight, X, GripVertical, Zap,
 } from "lucide-react";
 import { FrameworkAccordionCard, FRAMEWORK_REGIONS } from "./FrameworkPanel";
+import { BrainstormAccordionCard, BRAINSTORM_CATEGORIES } from "./BrainstormPanel";
+import { WorkspaceProvider } from "./WorkspaceContext";
 
 // ── Tool definitions ──────────────────────────────────────────────────────────
 
@@ -38,15 +40,9 @@ const TOOLS = [
     ],
   },
   {
-    name: "Brainstorm", icon: Lightbulb,
-    description: "Generate and organise ideas to unlock new directions.",
-    options: [
-      { id: "idea-canvas",  label: "Idea Canvas",       action: "Open Canvas",   content: "A freeform space to capture and organise emerging ideas." },
-      { id: "swot",         label: "SWOT Analysis",     action: "Run SWOT",      content: "Evaluate strengths, weaknesses, opportunities, and threats." },
-      { id: "opportunity",  label: "Opportunity Matrix",action: "Build Matrix",  content: "Plot and prioritise opportunities by impact and feasibility." },
-      { id: "problem",      label: "Problem Statement", action: "Define Problem", content: "Define the core problem you are solving with precision." },
-      { id: "hmw",          label: "How Might We",      action: "Start Session", content: "Turn problems into open-ended questions that inspire solutions." },
-    ],
+    name: "Brainstorm", icon: Lightbulb, customCard: "brainstorm",
+    description: "Load any file type to ingest into the workspace. Every word and line is captured in full — no summarisation.",
+    options: BRAINSTORM_CATEGORIES.map((c) => ({ id: c.id, label: c.label, action: "", content: "" })),
   },
   {
     name: "Synthesize", icon: GitMerge,
@@ -267,6 +263,7 @@ function ToolWindow({
   const Icon = tool.icon;
   const activeOptions = tool.options.filter((o) => panel.checkedItems.includes(o.id));
   const isFramework = "customCard" in tool && tool.customCard === "framework";
+  const isBrainstorm = "customCard" in tool && tool.customCard === "brainstorm";
 
   return (
     <div className="flex flex-col h-full">
@@ -330,6 +327,19 @@ function ToolWindow({
                   />
                 );
               }
+              if (isBrainstorm) {
+                const category = BRAINSTORM_CATEGORIES.find((c) => c.id === opt.id);
+                if (!category) return null;
+                return (
+                  <BrainstormAccordionCard
+                    key={opt.id}
+                    category={category}
+                    isExpanded={panel.expandedCards.includes(opt.id)}
+                    onToggle={() => onToggleCard(opt.id)}
+                    onRemove={() => onRemoveCard(opt.id)}
+                  />
+                );
+              }
               return (
                 <AccordionCard
                   key={opt.id}
@@ -353,6 +363,10 @@ function ToolWindow({
 // ── App ───────────────────────────────────────────────────────────────────────
 
 export default function App() {
+  return <WorkspaceProvider><AppInner /></WorkspaceProvider>;
+}
+
+function AppInner() {
   const [openPanels, setOpenPanels] = useState<PanelState[]>([]);
 
   const toggleTool = (toolName: string) => {
