@@ -5,6 +5,7 @@ import {
   RefreshCw, MapPin, Search, FileText, Save,
   ChevronDown, ChevronRight, X, GripVertical, Zap,
 } from "lucide-react";
+import { SynthesizeContent } from "./SynthesizePanel";
 
 // ── Tool definitions ──────────────────────────────────────────────────────────
 
@@ -302,7 +303,9 @@ function ToolWindow({
 
       {/* Window body */}
       <div className="flex-1 overflow-y-auto bg-white">
-        {activeOptions.length === 0 ? (
+        {tool.name === "Synthesize" ? (
+          <SynthesizeContent />
+        ) : activeOptions.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full px-6 text-center">
             <p className="text-sm font-semibold text-gray-600 mb-1">{tool.name}</p>
             <p className="text-xs text-gray-400 leading-relaxed">{tool.description}</p>
