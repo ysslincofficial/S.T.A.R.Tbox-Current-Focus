@@ -16,6 +16,8 @@ interface WorkspaceContextValue {
   addFile: (file: IngestedFile) => void;
   removeFile: (id: string) => void;
   fullText: string;
+  activeFrameworkIds: string[];
+  toggleFrameworkFilter: (id: string) => void;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue>({
@@ -23,10 +25,13 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   addFile: () => {},
   removeFile: () => {},
   fullText: "",
+  activeFrameworkIds: [],
+  toggleFrameworkFilter: () => {},
 });
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [ingestedFiles, setIngestedFiles] = useState<IngestedFile[]>([]);
+  const [activeFrameworkIds, setActiveFrameworkIds] = useState<string[]>([]);
 
   const addFile = useCallback((file: IngestedFile) => {
     setIngestedFiles((prev) => {
@@ -40,13 +45,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setIngestedFiles((prev) => prev.filter((f) => f.id !== id));
   }, []);
 
+  const toggleFrameworkFilter = useCallback((id: string) => {
+    setActiveFrameworkIds((prev) =>
+      prev.includes(id) ? prev.filter((f) => f !== id) : [...prev, id]
+    );
+  }, []);
+
   const fullText = ingestedFiles
     .filter((f) => f.content)
     .map((f) => `=== ${f.name} ===\n${f.content}`)
     .join("\n\n");
 
   return (
-    <WorkspaceContext.Provider value={{ ingestedFiles, addFile, removeFile, fullText }}>
+    <WorkspaceContext.Provider value={{ ingestedFiles, addFile, removeFile, fullText, activeFrameworkIds, toggleFrameworkFilter }}>
       {children}
     </WorkspaceContext.Provider>
   );

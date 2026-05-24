@@ -7,7 +7,8 @@ import {
 } from "lucide-react";
 import { FrameworkAccordionCard, FRAMEWORK_REGIONS } from "./FrameworkPanel";
 import { BrainstormAccordionCard, BRAINSTORM_CATEGORIES } from "./BrainstormPanel";
-import { WorkspaceProvider } from "./WorkspaceContext";
+import { SynthesizeAccordionCard } from "./SynthesizePanel";
+import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 
 // ── Tool definitions ──────────────────────────────────────────────────────────
 
@@ -131,7 +132,6 @@ interface PanelState {
   checkedItems: string[];
   autoIntegrate: boolean;
   expandedCards: string[];
-  frameworkFilters: string[];
 }
 
 // ── Options Popover ────────────────────────────────────────────────────────────
@@ -208,10 +208,11 @@ function OptionsPopover({
 
 // ── Accordion Card ─────────────────────────────────────────────────────────────
 
-function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove, autoFill = false }: {
+function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove, autoFill = false, autoIntegrate = false }: {
   label: string; action: string; content: string;
   isExpanded: boolean; onToggle: () => void; onRemove: () => void;
   autoFill?: boolean;
+  autoIntegrate?: boolean;
 }) {
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
@@ -221,6 +222,11 @@ function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove,
             ? <ChevronDown size={13} className="text-gray-400 shrink-0" />
             : <ChevronRight size={13} className="text-gray-400 shrink-0" />}
           <span className="text-xs font-semibold text-gray-800">{label}</span>
+          {autoFill && autoIntegrate && (
+            <span className="ml-1.5 flex items-center gap-0.5 px-1.5 py-0.5 text-[9px] font-medium bg-[#f0f8e8] text-[#4a8a10] rounded-full leading-none">
+              <Zap size={8} />Live
+            </span>
+          )}
         </button>
         <button onClick={onRemove} className="ml-2 text-gray-300 hover:text-gray-500 transition-colors">
           <X size={12} />
@@ -229,7 +235,15 @@ function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove,
       {isExpanded && (
         <div className="px-3 pb-3 pt-1 border-t border-gray-100">
           {autoFill ? (
-            <p className="text-xs text-gray-400 italic leading-relaxed">Listening from workspace — will update as you work…</p>
+            autoIntegrate ? (
+              <p className="text-xs text-gray-400 italic leading-relaxed">
+                Listening from workspace — will update automatically as you work…
+              </p>
+            ) : (
+              <p className="text-xs text-gray-400 italic leading-relaxed">
+                Enable <span className="font-semibold text-gray-500">Auto Integrate</span> in Options to auto-fill this card from your workspace.
+              </p>
+            )
           ) : (
             <>
               <button className="mb-2.5 px-3 py-1 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors">
@@ -248,7 +262,7 @@ function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove,
 
 function ToolWindow({
   panel, tool, onClose, onToggleOptions,
-  onCheckItem, onToggleAutoIntegrate, onToggleCard, onRemoveCard, onToggleFrameworkFilter,
+  onCheckItem, onToggleAutoIntegrate, onToggleCard, onRemoveCard,
 }: {
   panel: PanelState;
   tool: (typeof TOOLS)[0];
@@ -258,12 +272,13 @@ function ToolWindow({
   onToggleAutoIntegrate: () => void;
   onToggleCard: (id: string) => void;
   onRemoveCard: (id: string) => void;
-  onToggleFrameworkFilter: (id: string) => void;
 }) {
+  const { activeFrameworkIds, toggleFrameworkFilter } = useWorkspace();
   const Icon = tool.icon;
   const activeOptions = tool.options.filter((o) => panel.checkedItems.includes(o.id));
   const isFramework = "customCard" in tool && tool.customCard === "framework";
   const isBrainstorm = "customCard" in tool && tool.customCard === "brainstorm";
+  const isSynthesize = tool.name === "Synthesize";
 
   return (
     <div className="flex flex-col h-full">
@@ -322,8 +337,8 @@ function ToolWindow({
                     isExpanded={panel.expandedCards.includes(opt.id)}
                     onToggle={() => onToggleCard(opt.id)}
                     onRemove={() => onRemoveCard(opt.id)}
-                    activeFilters={panel.frameworkFilters}
-                    onToggleFilter={onToggleFrameworkFilter}
+                    activeFilters={activeFrameworkIds}
+                    onToggleFilter={toggleFrameworkFilter}
                   />
                 );
               }
@@ -340,6 +355,20 @@ function ToolWindow({
                   />
                 );
               }
+              if (isSynthesize) {
+                return (
+                  <SynthesizeAccordionCard
+                    key={opt.id}
+                    label={opt.label}
+                    action={opt.action}
+                    content={opt.content}
+                    isExpanded={panel.expandedCards.includes(opt.id)}
+                    onToggle={() => onToggleCard(opt.id)}
+                    onRemove={() => onRemoveCard(opt.id)}
+                    autoIntegrate={panel.autoIntegrate}
+                  />
+                );
+              }
               return (
                 <AccordionCard
                   key={opt.id}
@@ -350,6 +379,7 @@ function ToolWindow({
                   onToggle={() => onToggleCard(opt.id)}
                   onRemove={() => onRemoveCard(opt.id)}
                   autoFill={"autoFill" in tool && !!tool.autoFill}
+                  autoIntegrate={panel.autoIntegrate}
                 />
               );
             })}
@@ -373,7 +403,7 @@ function AppInner() {
     setOpenPanels((prev) => {
       const exists = prev.find((p) => p.toolName === toolName);
       if (exists) return prev.filter((p) => p.toolName !== toolName);
-      return [...prev, { toolName, optionsOpen: false, checkedItems: [], autoIntegrate: false, expandedCards: [], frameworkFilters: [] }];
+      return [...prev, { toolName, optionsOpen: false, checkedItems: [], autoIntegrate: false, expandedCards: [] }];
     });
   };
 
@@ -487,14 +517,6 @@ function AppInner() {
                         ...p,
                         checkedItems: p.checkedItems.filter((i) => i !== id),
                         expandedCards: p.expandedCards.filter((i) => i !== id),
-                      }))
-                    }
-                    onToggleFrameworkFilter={(id) =>
-                      updatePanel(panel.toolName, (p) => ({
-                        ...p,
-                        frameworkFilters: p.frameworkFilters.includes(id)
-                          ? p.frameworkFilters.filter((f) => f !== id)
-                          : [...p.frameworkFilters, id],
                       }))
                     }
                   />
