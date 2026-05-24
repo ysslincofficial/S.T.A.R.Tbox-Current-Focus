@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { FrameworkAccordionCard, FRAMEWORK_REGIONS } from "./FrameworkPanel";
 import { BrainstormAccordionCard, BRAINSTORM_CATEGORIES } from "./BrainstormPanel";
-import { SynthesizeAccordionCard } from "./SynthesizePanel";
+import { GenerateCard } from "./SynthesizePanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 
 // ── Tool definitions ──────────────────────────────────────────────────────────
@@ -47,13 +47,9 @@ const TOOLS = [
   },
   {
     name: "Synthesize", icon: GitMerge,
-    description: "Distil research and data into clear, actionable conclusions.",
+    description: "Distil all workspace information into clear, actionable insights.",
     options: [
-      { id: "insights",  label: "Insights Summary", action: "Summarise",       content: "Distil research and data into clear, actionable insights." },
-      { id: "themes",    label: "Theme Clustering", action: "Cluster Now",     content: "Group related findings into meaningful patterns and themes." },
-      { id: "patterns",  label: "Data Patterns",    action: "Detect Patterns", content: "Surface recurring signals across your datasets." },
-      { id: "findings",  label: "Key Findings",     action: "Extract Findings",content: "Highlight the most important conclusions from your analysis." },
-      { id: "actions",   label: "Action Items",     action: "Generate Actions",content: "Convert findings directly into next steps with owners and deadlines." },
+      { id: "generate", label: "Generate", action: "Generate", content: "" },
     ],
   },
   {
@@ -357,11 +353,8 @@ function ToolWindow({
               }
               if (isSynthesize) {
                 return (
-                  <SynthesizeAccordionCard
+                  <GenerateCard
                     key={opt.id}
-                    label={opt.label}
-                    action={opt.action}
-                    content={opt.content}
                     isExpanded={panel.expandedCards.includes(opt.id)}
                     onToggle={() => onToggleCard(opt.id)}
                     onRemove={() => onRemoveCard(opt.id)}

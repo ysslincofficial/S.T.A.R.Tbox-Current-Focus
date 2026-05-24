@@ -1,5 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { ChevronDown, ChevronRight, X, Sparkles, Loader2, AlertCircle, RefreshCw, Zap } from "lucide-react";
+import {
+  ChevronDown, ChevronRight, X,
+  Sparkles, Loader2, AlertCircle, RefreshCw, Zap,
+} from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 import { FRAMEWORK_REGIONS } from "./FrameworkPanel";
 
@@ -25,7 +28,10 @@ function InsightCardView({ card }: { card: InsightCard }) {
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
       <div className="flex items-center px-3 py-2">
-        <button onClick={() => setExpanded((v) => !v)} className="flex items-center gap-1.5 flex-1 text-left">
+        <button
+          onClick={() => setExpanded((v) => !v)}
+          className="flex items-center gap-1.5 flex-1 text-left"
+        >
           {expanded
             ? <ChevronDown size={13} className="text-gray-400 shrink-0" />
             : <ChevronRight size={13} className="text-gray-400 shrink-0" />}
@@ -55,24 +61,18 @@ function InsightCardView({ card }: { card: InsightCard }) {
   );
 }
 
-export function SynthesizeAccordionCard({
-  label,
-  action,
-  content,
+export function GenerateCard({
   isExpanded,
   onToggle,
   onRemove,
   autoIntegrate,
 }: {
-  label: string;
-  action: string;
-  content: string;
   isExpanded: boolean;
   onToggle: () => void;
   onRemove: () => void;
   autoIntegrate: boolean;
 }) {
-  const { fullText, activeFrameworkIds, ingestedFiles } = useWorkspace();
+  const { fullText, activeFrameworkIds } = useWorkspace();
   const [cards, setCards] = useState<InsightCard[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,10 +80,7 @@ export function SynthesizeAccordionCard({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loadingRef = useRef(false);
 
-  const fileCount = ingestedFiles.filter((f) => f.status === "ready").length;
-  const fwCount = activeFrameworkIds.length;
-
-  const runSynthesis = useCallback(async () => {
+  const runGenerate = useCallback(async () => {
     if (!fullText.trim() || loadingRef.current) return;
     loadingRef.current = true;
     setLoading(true);
@@ -143,18 +140,16 @@ export function SynthesizeAccordionCard({
 
   // Auto-trigger only when Auto Integrate is ON
   useEffect(() => {
-    if (!autoIntegrate) return;
-    if (!fullText.trim()) return;
+    if (!autoIntegrate || !fullText.trim()) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      runSynthesis();
-    }, 1800);
+    debounceRef.current = setTimeout(runGenerate, 1800);
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
   }, [autoIntegrate, fullText, activeFrameworkIds.join(",")]);
 
-  const canRun = fileCount > 0 && !loading;
+  const hasContent = !!fullText.trim();
+  const canRun = hasContent && !loading;
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
@@ -163,7 +158,7 @@ export function SynthesizeAccordionCard({
           {isExpanded
             ? <ChevronDown size={13} className="text-gray-400 shrink-0" />
             : <ChevronRight size={13} className="text-gray-400 shrink-0" />}
-          <span className="text-xs font-semibold text-gray-800">{label}</span>
+          <span className="text-xs font-semibold text-gray-800">Generate</span>
           {cards.length > 0 && (
             <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-[#8dc63f] text-black rounded-full leading-none">
               {cards.length}
@@ -171,8 +166,7 @@ export function SynthesizeAccordionCard({
           )}
           {autoIntegrate && (
             <span className="ml-1.5 flex items-center gap-0.5 px-1.5 py-0.5 text-[9px] font-medium bg-[#f0f8e8] text-[#4a8a10] rounded-full leading-none">
-              <Zap size={8} />
-              Live
+              <Zap size={8} />Live
             </span>
           )}
         </button>
@@ -183,35 +177,14 @@ export function SynthesizeAccordionCard({
 
       {isExpanded && (
         <div className="border-t border-gray-100 px-3 pb-3 pt-2">
-          {/* Status row */}
-          <div className="flex items-center gap-2 mb-3 flex-wrap">
-            <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${fileCount > 0 ? "bg-[#f0f8e8] text-[#4a8a10]" : "bg-gray-100 text-gray-400"}`}>
-              {fileCount} file{fileCount !== 1 ? "s" : ""} loaded
-            </span>
-            <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${fwCount > 0 ? "bg-[#f0f8e8] text-[#4a8a10]" : "bg-gray-100 text-gray-400"}`}>
-              {fwCount > 0 ? `${fwCount} framework${fwCount !== 1 ? "s" : ""} selected` : "default framework"}
-            </span>
-          </div>
-
-          {/* Auto integrate notice */}
-          {autoIntegrate ? (
-            <div className="flex items-start gap-1.5 mb-3 p-2 bg-[#f0f8e8] rounded-md">
-              <Zap size={11} className="text-[#6aaa1e] shrink-0 mt-0.5" />
-              <p className="text-[10px] text-[#4a8a10] leading-relaxed">
-                Auto Integrate is on — synthesis re-runs automatically whenever your files or frameworks change.
-              </p>
-            </div>
-          ) : (
-            !fileCount && (
-              <p className="text-[11px] text-gray-400 italic mb-3 leading-relaxed">
-                Add files in the Brainstorm panel, then click Synthesise — or enable Auto Integrate to update automatically.
-              </p>
-            )
+          {!hasContent && !loading && (
+            <p className="text-[11px] text-gray-400 italic mb-3 leading-relaxed">
+              Add files or notes in the Brainstorm panel, then generate — or enable Auto Integrate to update automatically.
+            </p>
           )}
 
-          {/* Manual button — always visible, user always in control */}
           <button
-            onClick={runSynthesis}
+            onClick={runGenerate}
             disabled={!canRun}
             className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors mb-3 ${
               canRun
@@ -224,7 +197,7 @@ export function SynthesizeAccordionCard({
               : cards.length > 0
               ? <RefreshCw size={11} />
               : <Sparkles size={11} />}
-            {loading ? "Synthesising…" : cards.length > 0 ? "Re-synthesise" : action}
+            {loading ? "Generating…" : cards.length > 0 ? "Re-generate" : "Generate"}
           </button>
 
           {error && (
@@ -243,7 +216,7 @@ export function SynthesizeAccordionCard({
           {cards.length > 0 && (
             <div>
               <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
-                {cards.length} Insight{cards.length !== 1 ? "s" : ""} Generated
+                {cards.length} Insight{cards.length !== 1 ? "s" : ""}
               </p>
               {cards.map((card) => (
                 <InsightCardView key={card.id} card={card} />
