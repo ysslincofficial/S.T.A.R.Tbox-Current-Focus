@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import {
-  User, BarChart2, Puzzle, Lightbulb, GitMerge, ClipboardList,
+  User, BarChart2, Puzzle, Lightbulb, GitMerge,
   Globe, Star, Pen, ShoppingBag, Package,
   RefreshCw, MapPin, Search, FileText, Save,
   ChevronDown, ChevronRight, X, GripVertical, Zap,
@@ -45,17 +45,6 @@ const TOOLS = [
     description: "Distil all workspace information into clear, actionable insights.",
     options: [
       { id: "generate", label: "Generate", action: "Generate", content: "" },
-    ],
-  },
-  {
-    name: "Plan", icon: ClipboardList,
-    description: "Organise tasks, milestones, and resources to move work forward.",
-    options: [
-      { id: "tasks",      label: "Task List",          action: "Add Tasks",    content: "Manage and prioritise the work items that move the project forward." },
-      { id: "milestones", label: "Milestones",         action: "Set Milestone",content: "Define the key checkpoints that mark meaningful progress." },
-      { id: "timeline",   label: "Timeline",           action: "View Timeline",content: "Visualise the sequence and duration of all planned activities." },
-      { id: "resources",  label: "Resource Allocation",action: "Allocate",     content: "Assign people, budget, and tools to each piece of work." },
-      { id: "risks",      label: "Risk Assessment",    action: "Assess Risks", content: "Identify, evaluate, and plan responses to potential risks." },
     ],
   },
   {
