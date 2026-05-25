@@ -31,6 +31,17 @@ export interface DocumentEntry {
 }
 
 
+export interface ScrapeResult {
+  connId: string;
+  status: "loading" | "done" | "error";
+  text: string;
+  title: string;
+  wordCount: number;
+  charCount: number;
+  addedAt: number;
+  error?: string;
+}
+
 export interface IntegrationConnection {
   id: string;
   cardId: string;
@@ -38,6 +49,7 @@ export interface IntegrationConnection {
   label: string;
   url?: string;
   keyPreview?: string;
+  endpointUrl?: string;
   host?: string;
   port?: string;
   dbName?: string;
@@ -82,6 +94,9 @@ interface WorkspaceContextValue {
   integrationConnections: IntegrationConnection[];
   addIntegrationConnection: (conn: IntegrationConnection) => void;
   removeIntegrationConnection: (id: string) => void;
+  scrapeResults: Record<string, ScrapeResult>;
+  setScrapeResult: (connId: string, result: ScrapeResult) => void;
+  clearScrapeResult: (connId: string) => void;
   activeFrameworkIds: string[];
   toggleFrameworkFilter: (id: string) => void;
   setActiveFrameworkIds: (ids: string[]) => void;
@@ -134,6 +149,9 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   integrationConnections: [],
   addIntegrationConnection: () => {},
   removeIntegrationConnection: () => {},
+  scrapeResults: {},
+  setScrapeResult: () => {},
+  clearScrapeResult: () => {},
   activeFrameworkIds: [],
   toggleFrameworkFilter: () => {},
   setActiveFrameworkIds: () => {},
@@ -169,7 +187,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [ingestedFiles, setIngestedFiles] = useState<IngestedFile[]>([]);
   const [notes, setNotesState] = useState<string>("");
   const [integrationTexts, setIntegrationTextsState] = useState<Record<string, string>>({});
-  const [integrationConnections, setIntegrationConnections] = useState<IntegrationConnection[]>([]);
+  const [integrationConnections, setIntegrationConnections] = useState<IntegrationConnection[]>(() => {
+    try { return JSON.parse(localStorage.getItem("startbox:connections") ?? "[]") as IntegrationConnection[]; } catch { return []; }
+  });
+  const [scrapeResults, setScrapeResultsState] = useState<Record<string, ScrapeResult>>(() => {
+    try { return JSON.parse(localStorage.getItem("startbox:scrapes") ?? "{}") as Record<string, ScrapeResult>; } catch { return {}; }
+  });
   const [activeFrameworkIds, setActiveFrameworkIds] = useState<string[]>([]);
   const [insightCards, setInsightCardsState] = useState<InsightCard[]>([]);
   const [personalStyleCards, setPersonalStyleCardsState] = useState<PersonalStyleCard[]>([]);
@@ -221,6 +244,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       .catch(() => {});
   }, []);
 
+  // ── Persist integration connections + scrape results to localStorage ─────────
+  useEffect(() => {
+    localStorage.setItem("startbox:connections", JSON.stringify(integrationConnections));
+  }, [integrationConnections]);
+
+  useEffect(() => {
+    const toStore: Record<string, ScrapeResult> = {};
+    Object.entries(scrapeResults).forEach(([k, v]) => {
+      toStore[k] = { ...v, text: v.text.slice(0, 50000) };
+    });
+    localStorage.setItem("startbox:scrapes", JSON.stringify(toStore));
+  }, [scrapeResults]);
+
   // ── Start a fresh session (clears current workspace) ──────────────────────
   const newSession = useCallback(async () => {
     const res = await fetch("/api/session/new", { method: "POST" });
@@ -237,6 +273,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setDesignSignalState(null);
     setInventorySortModeState(null);
     setInventoryFiles([]);
+    setScrapeResultsState({});
+    localStorage.removeItem("startbox:connections");
+    localStorage.removeItem("startbox:scrapes");
   }, []);
 
   const addFile = useCallback((file: IngestedFile) => {
@@ -302,6 +341,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const removeIntegrationConnection = useCallback((id: string) => {
     setIntegrationConnections((prev) => prev.filter((c) => c.id !== id));
+  }, []);
+
+  const setScrapeResult = useCallback((connId: string, result: ScrapeResult) => {
+    setScrapeResultsState((prev) => ({ ...prev, [connId]: result }));
+  }, []);
+
+  const clearScrapeResult = useCallback((connId: string) => {
+    setScrapeResultsState((prev) => {
+      const next = { ...prev };
+      delete next[connId];
+      return next;
+    });
   }, []);
 
   const toggleFrameworkFilter = useCallback((id: string) => {
@@ -423,6 +474,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       notes, setNotes,
       integrationTexts, setIntegrationText,
       integrationConnections, addIntegrationConnection, removeIntegrationConnection,
+      scrapeResults, setScrapeResult, clearScrapeResult,
       activeFrameworkIds, toggleFrameworkFilter,
       setActiveFrameworkIds: setActiveFrameworkIdsBulk,
       documentEntries, documentCorpus,

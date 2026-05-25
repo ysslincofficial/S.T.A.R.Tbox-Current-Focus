@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { ChevronDown, ChevronRight, X, Link, Key, Database } from "lucide-react";
-import { useWorkspace, IntegrationConnection } from "./WorkspaceContext";
+import { useState, useCallback } from "react";
+import { ChevronDown, ChevronRight, X, Link, Key, Database, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
+import { useWorkspace, IntegrationConnection, ScrapeResult } from "./WorkspaceContext";
 
 export interface IntegrationOption {
   id: string;
@@ -36,9 +36,11 @@ function nanoid() {
 
 function ConnectionItem({
   conn,
+  scrapeResult,
   onRemove,
 }: {
   conn: IntegrationConnection;
+  scrapeResult?: ScrapeResult;
   onRemove: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -69,23 +71,32 @@ function ConnectionItem({
           <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-semibold bg-[#e8f5d0] text-[#4a7a10] rounded-full shrink-0 leading-none">
             {conn.type === "hyperlink" ? "URL" : conn.type === "api" ? "API" : "DB"}
           </span>
+          {scrapeResult?.status === "loading" && (
+            <Loader2 size={10} className="ml-auto mr-1 shrink-0 text-gray-400 animate-spin" />
+          )}
+          {scrapeResult?.status === "done" && (
+            <CheckCircle2 size={10} className="ml-auto mr-1 shrink-0 text-[#8dc63f]" />
+          )}
+          {scrapeResult?.status === "error" && (
+            <AlertCircle size={10} className="ml-auto mr-1 shrink-0 text-red-400" />
+          )}
         </button>
         <button
           onClick={onRemove}
-          className="ml-2 text-gray-300 hover:text-gray-500 transition-colors shrink-0"
+          className="ml-1 text-gray-300 hover:text-gray-500 transition-colors shrink-0"
         >
           <X size={11} />
         </button>
       </div>
 
       {expanded && (
-        <div className="border-t border-gray-200 px-3 py-2 text-[10px] text-gray-500 space-y-0.5">
+        <div className="border-t border-gray-200 px-3 py-2 text-[10px] text-gray-500 space-y-1">
           {conn.type === "hyperlink" && (
             <a
               href={conn.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[#6aaa1e] underline break-all"
+              className="text-[#6aaa1e] underline break-all block"
             >
               {conn.url}
             </a>
@@ -93,6 +104,9 @@ function ConnectionItem({
           {conn.type === "api" && (
             <>
               <div><span className="text-gray-400">Key:</span> {conn.keyPreview}</div>
+              {conn.endpointUrl && (
+                <div className="break-all"><span className="text-gray-400">Endpoint:</span> {conn.endpointUrl}</div>
+              )}
             </>
           )}
           {conn.type === "database" && (
@@ -101,6 +115,33 @@ function ConnectionItem({
               {conn.dbName && <div><span className="text-gray-400">Database:</span> {conn.dbName}</div>}
               {conn.username && <div><span className="text-gray-400">User:</span> {conn.username}</div>}
             </>
+          )}
+
+          {scrapeResult?.status === "loading" && (
+            <div className="mt-1 text-[9px] text-gray-400 italic">Fetching content…</div>
+          )}
+          {scrapeResult?.status === "done" && (
+            <div className="mt-1.5 space-y-1">
+              <div className="text-[9px] font-semibold text-[#4a7a10]">
+                Indexed — {scrapeResult.wordCount.toLocaleString()} words · {(scrapeResult.charCount / 1024).toFixed(1)} KB
+              </div>
+              {scrapeResult.title && scrapeResult.title !== summary && (
+                <div className="text-[9px] font-medium text-gray-600 truncate">{scrapeResult.title}</div>
+              )}
+              <p className="text-[9px] text-gray-400 leading-relaxed line-clamp-4">
+                {scrapeResult.text.slice(0, 320).trim()}{scrapeResult.text.length > 320 ? "…" : ""}
+              </p>
+            </div>
+          )}
+          {scrapeResult?.status === "error" && (
+            <div className="mt-1 text-[9px] text-red-400 break-words">
+              Failed: {scrapeResult.error}
+            </div>
+          )}
+          {conn.type === "database" && !scrapeResult && (
+            <div className="mt-1 text-[9px] text-gray-400 italic">
+              Database connections provide structural context to the workspace.
+            </div>
           )}
         </div>
       )}
@@ -143,26 +184,43 @@ function HyperlinkForm({ cardId, onAdd }: { cardId: string; onAdd: (conn: Integr
         disabled={!url.trim()}
         className="w-full py-1.5 text-[11px] font-semibold bg-[#8dc63f] hover:bg-[#7ab535] disabled:opacity-40 disabled:cursor-not-allowed text-black rounded-md transition-colors"
       >
-        Connect
+        Connect &amp; Fetch
       </button>
     </div>
   );
 }
 
-function ApiKeyForm({ cardId, onAdd }: { cardId: string; onAdd: (conn: IntegrationConnection) => void }) {
+function ApiKeyForm({
+  cardId,
+  onAdd,
+}: {
+  cardId: string;
+  onAdd: (conn: IntegrationConnection, rawKey: string) => void;
+}) {
   const [label, setLabel] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const [endpointUrl, setEndpointUrl] = useState("");
 
   const handle = () => {
     const trimKey = apiKey.trim();
     const trimLabel = label.trim() || "API Service";
     if (!trimKey) return;
-    const preview = trimKey.length > 8
-      ? `${trimKey.slice(0, 4)}${"•".repeat(Math.min(trimKey.length - 8, 8))}${trimKey.slice(-4)}`
-      : "••••••••";
-    onAdd({ id: nanoid(), cardId, type: "api", label: trimLabel, keyPreview: preview });
+    const preview =
+      trimKey.length > 8
+        ? `${trimKey.slice(0, 4)}${"•".repeat(Math.min(trimKey.length - 8, 8))}${trimKey.slice(-4)}`
+        : "••••••••";
+    const conn: IntegrationConnection = {
+      id: nanoid(),
+      cardId,
+      type: "api",
+      label: trimLabel,
+      keyPreview: preview,
+      endpointUrl: endpointUrl.trim() || undefined,
+    };
+    onAdd(conn, trimKey);
     setLabel("");
     setApiKey("");
+    setEndpointUrl("");
   };
 
   return (
@@ -178,16 +236,23 @@ function ApiKeyForm({ cardId, onAdd }: { cardId: string; onAdd: (conn: Integrati
         type="password"
         value={apiKey}
         onChange={(e) => setApiKey(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && handle()}
         placeholder="API key"
         className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300 font-mono"
+      />
+      <input
+        type="url"
+        value={endpointUrl}
+        onChange={(e) => setEndpointUrl(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && handle()}
+        placeholder="Endpoint URL to fetch (optional)"
+        className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300"
       />
       <button
         onClick={handle}
         disabled={!apiKey.trim()}
         className="w-full py-1.5 text-[11px] font-semibold bg-[#8dc63f] hover:bg-[#7ab535] disabled:opacity-40 disabled:cursor-not-allowed text-black rounded-md transition-colors"
       >
-        Connect
+        Connect &amp; Fetch
       </button>
     </div>
   );
@@ -287,10 +352,134 @@ export function IntegrationAccordionCard({
   onRemove: () => void;
   autoIntegrate?: boolean;
 }) {
-  const { integrationConnections, addIntegrationConnection, removeIntegrationConnection } = useWorkspace();
+  const {
+    integrationConnections,
+    addIntegrationConnection,
+    removeIntegrationConnection,
+    scrapeResults,
+    setScrapeResult,
+    clearScrapeResult,
+    addToInventory,
+    removeFromInventory,
+    setIntegrationText,
+  } = useWorkspace();
+
   const connections = integrationConnections.filter((c) => c.cardId === option.id);
 
+  const triggerScrape = useCallback(
+    async (conn: IntegrationConnection, rawKey?: string) => {
+      const scrapeUrl = conn.type === "hyperlink" ? conn.url : conn.endpointUrl;
+      if (!scrapeUrl) return;
+
+      setScrapeResult(conn.id, {
+        connId: conn.id,
+        status: "loading",
+        text: "",
+        title: conn.label,
+        wordCount: 0,
+        charCount: 0,
+        addedAt: Date.now(),
+      });
+
+      try {
+        const body: Record<string, string> = {};
+        if (conn.url) body.url = conn.url;
+        if (conn.endpointUrl) body.endpointUrl = conn.endpointUrl;
+        if (rawKey) body.apiKey = rawKey;
+
+        const res = await fetch("/api/scrape", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+
+        if (!res.ok) {
+          const { error } = (await res.json()) as { error: string };
+          setScrapeResult(conn.id, {
+            connId: conn.id,
+            status: "error",
+            error,
+            text: "",
+            title: conn.label,
+            wordCount: 0,
+            charCount: 0,
+            addedAt: Date.now(),
+          });
+          return;
+        }
+
+        const { text, title, wordCount, charCount } = (await res.json()) as {
+          text: string;
+          title: string;
+          wordCount: number;
+          charCount: number;
+        };
+
+        const result: ScrapeResult = {
+          connId: conn.id,
+          status: "done",
+          text,
+          title: title || conn.label,
+          wordCount,
+          charCount,
+          addedAt: Date.now(),
+        };
+        setScrapeResult(conn.id, result);
+
+        setIntegrationText(`scraped-${conn.id}`, text.slice(0, 30000));
+
+        addToInventory({
+          id: `integration-${conn.id}`,
+          categoryId: "integration",
+          name: title || conn.label,
+          mimeType: "text/plain",
+          size: charCount,
+          content: text,
+          dataUrl: null,
+          blobUrl: null,
+          status: "ready",
+          wordCount,
+          charCount,
+        });
+      } catch (err) {
+        const error = err instanceof Error ? err.message : String(err);
+        setScrapeResult(conn.id, {
+          connId: conn.id,
+          status: "error",
+          error,
+          text: "",
+          title: conn.label,
+          wordCount: 0,
+          charCount: 0,
+          addedAt: Date.now(),
+        });
+      }
+    },
+    [setScrapeResult, addToInventory, setIntegrationText]
+  );
+
+  const handleAdd = useCallback(
+    (conn: IntegrationConnection, rawKey?: string) => {
+      addIntegrationConnection(conn);
+      triggerScrape(conn, rawKey);
+    },
+    [addIntegrationConnection, triggerScrape]
+  );
+
+  const handleRemove = useCallback(
+    (connId: string) => {
+      removeIntegrationConnection(connId);
+      clearScrapeResult(connId);
+      removeFromInventory(`integration-${connId}`);
+      setIntegrationText(`scraped-${connId}`, "");
+    },
+    [removeIntegrationConnection, clearScrapeResult, removeFromInventory, setIntegrationText]
+  );
+
   const Icon = option.type === "hyperlink" ? Link : option.type === "api" ? Key : Database;
+
+  const doneCount = connections.filter((c) => scrapeResults[c.id]?.status === "done").length;
+  const loadingCount = connections.filter((c) => scrapeResults[c.id]?.status === "loading").length;
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
@@ -308,6 +497,14 @@ export function IntegrationAccordionCard({
               {connections.length}
             </span>
           )}
+          {loadingCount > 0 && (
+            <Loader2 size={10} className="ml-1 text-gray-400 animate-spin shrink-0" />
+          )}
+          {loadingCount === 0 && doneCount > 0 && (
+            <span className="ml-1 text-[9px] text-[#4a7a10] font-semibold shrink-0">
+              {doneCount} indexed
+            </span>
+          )}
         </button>
         <button
           onClick={onRemove}
@@ -322,13 +519,13 @@ export function IntegrationAccordionCard({
           <p className="text-[10px] text-gray-400 leading-relaxed mb-3">{option.description}</p>
 
           {option.type === "hyperlink" && (
-            <HyperlinkForm cardId={option.id} onAdd={addIntegrationConnection} />
+            <HyperlinkForm cardId={option.id} onAdd={handleAdd} />
           )}
           {option.type === "api" && (
-            <ApiKeyForm cardId={option.id} onAdd={addIntegrationConnection} />
+            <ApiKeyForm cardId={option.id} onAdd={handleAdd} />
           )}
           {option.type === "database" && (
-            <DatabaseForm cardId={option.id} onAdd={addIntegrationConnection} />
+            <DatabaseForm cardId={option.id} onAdd={handleAdd} />
           )}
 
           {connections.length > 0 && (
@@ -340,7 +537,8 @@ export function IntegrationAccordionCard({
                 <ConnectionItem
                   key={conn.id}
                   conn={conn}
-                  onRemove={() => removeIntegrationConnection(conn.id)}
+                  scrapeResult={scrapeResults[conn.id]}
+                  onRemove={() => handleRemove(conn.id)}
                 />
               ))}
             </div>

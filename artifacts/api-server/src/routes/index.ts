@@ -5,6 +5,7 @@ import intelligenceRouter from "./intelligence";
 import designRouter from "./design";
 import sessionRouter from "./session";
 import inventoryRouter from "./inventory";
+import scrapeRouter from "./scrape";
 
 const router: IRouter = Router();
 
@@ -14,5 +15,6 @@ router.use(intelligenceRouter);
 router.use(designRouter);
 router.use(sessionRouter);
 router.use(inventoryRouter);
+router.use(scrapeRouter);
 
 export default router;
