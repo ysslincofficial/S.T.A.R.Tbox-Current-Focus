@@ -317,6 +317,7 @@ function ToolWindow({
                       onRemove={() => onRemoveCard(opt.id)}
                       activeFilters={activeFrameworkIds}
                       onToggleFilter={toggleFrameworkFilter}
+                      autoIntegrate={panel.autoIntegrate}
                     />
                   );
                 }
@@ -330,6 +331,7 @@ function ToolWindow({
                       isExpanded={panel.expandedCards.includes(opt.id)}
                       onToggle={() => onToggleCard(opt.id)}
                       onRemove={() => onRemoveCard(opt.id)}
+                      autoIntegrate={panel.autoIntegrate}
                     />
                   );
                 }

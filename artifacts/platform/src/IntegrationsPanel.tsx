@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronRight, X, Zap } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, X, Zap, Loader } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 
 export interface IntegrationOption {
@@ -12,32 +13,32 @@ export const INTEGRATION_OPTIONS: IntegrationOption[] = [
   {
     id: "pulse",
     label: "Pulse",
-    description: "Monitor the internet and paste findings into the workspace.",
-    placeholder: "Paste live data, news, or research findings here…",
+    description: "Monitors live signals — news, trends, social discourse — and auto-populates when brainstorm content is present.",
+    placeholder: "Paste live data, news, or research findings here… or enable Auto Integrate.",
   },
   {
     id: "scraper",
     label: "Scraper",
-    description: "Extract structured data from URLs or RSS feeds and enter it below.",
-    placeholder: "Paste scraped content, CSV rows, or structured data here…",
+    description: "Extracts structured intelligence from web sources relevant to brainstorm content.",
+    placeholder: "Paste scraped content, CSV rows, or structured data here… or enable Auto Integrate.",
   },
   {
     id: "webhooks",
     label: "Webhooks",
-    description: "Paste event payloads received from external webhook triggers.",
-    placeholder: "Paste webhook payload or event data here…",
+    description: "Surfaces real-time event signals from systems relevant to brainstorm content.",
+    placeholder: "Paste webhook payload or event data here… or enable Auto Integrate.",
   },
   {
     id: "data-sync",
     label: "Data Sync",
-    description: "Keep external data consistent — paste synced records below.",
-    placeholder: "Paste synced data or records here…",
+    description: "Syncs external records and metrics relevant to brainstorm content.",
+    placeholder: "Paste synced data or records here… or enable Auto Integrate.",
   },
   {
     id: "auth",
     label: "Third-party Auth",
-    description: "Paste identity or access data received from external providers.",
-    placeholder: "Paste user or access data here…",
+    description: "Identifies access patterns and stakeholder signals relevant to brainstorm content.",
+    placeholder: "Paste user or access data here… or enable Auto Integrate.",
   },
 ];
 
@@ -46,15 +47,85 @@ export function IntegrationAccordionCard({
   isExpanded,
   onToggle,
   onRemove,
+  autoIntegrate,
 }: {
   option: IntegrationOption;
   isExpanded: boolean;
   onToggle: () => void;
   onRemove: () => void;
+  autoIntegrate: boolean;
 }) {
-  const { integrationTexts, setIntegrationText } = useWorkspace();
+  const { integrationTexts, setIntegrationText, brainstormText } = useWorkspace();
   const text = integrationTexts[option.id] ?? "";
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const [loading, setLoading] = useState(false);
+  const lastTriggeredRef = useRef("");
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!autoIntegrate) return;
+    if (!brainstormText.trim()) return;
+    if (brainstormText === lastTriggeredRef.current) return;
+
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(async () => {
+      if (abortRef.current) abortRef.current.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      lastTriggeredRef.current = brainstormText;
+
+      setLoading(true);
+      let accumulated = "";
+
+      try {
+        const response = await fetch("/api/integrate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content: brainstormText,
+            sourceType: option.id,
+            sourceName: option.label,
+          }),
+          signal: controller.signal,
+        });
+
+        if (!response.body) { setLoading(false); return; }
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const parts = buffer.split("\n\n");
+          buffer = parts.pop() ?? "";
+          for (const part of parts) {
+            const line = part.replace(/^data: /, "").trim();
+            if (!line) continue;
+            try {
+              const parsed = JSON.parse(line) as { chunk?: string; done?: boolean; error?: string };
+              if (parsed.error) { setLoading(false); return; }
+              if (parsed.chunk) {
+                accumulated += parsed.chunk;
+                setIntegrationText(option.id, accumulated);
+              }
+              if (parsed.done) { setLoading(false); return; }
+            } catch { /* ignore parse errors */ }
+          }
+        }
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") setLoading(false);
+      } finally {
+        setLoading(false);
+      }
+    }, 1800);
+
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, [autoIntegrate, brainstormText, option.id, option.label, setIntegrationText]);
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
@@ -63,12 +134,22 @@ export function IntegrationAccordionCard({
           {isExpanded
             ? <ChevronDown size={13} className="text-gray-400 shrink-0" />
             : <ChevronRight size={13} className="text-gray-400 shrink-0" />}
-          <Zap size={12} className="text-[#8dc63f] shrink-0" />
+          {loading
+            ? <Loader size={12} className="text-[#8dc63f] shrink-0 animate-spin" />
+            : <Zap size={12} className="text-[#8dc63f] shrink-0" />}
           <span className="text-xs font-semibold text-gray-800">{option.label}</span>
-          {wordCount > 0 && (
+          {loading && (
+            <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700 rounded-full leading-none">
+              searching…
+            </span>
+          )}
+          {!loading && wordCount > 0 && (
             <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-[#8dc63f] text-black rounded-full leading-none">
               {wordCount}w
             </span>
+          )}
+          {autoIntegrate && !loading && !brainstormText.trim() && (
+            <span className="ml-1.5 text-[10px] text-gray-400 italic">waiting for brainstorm…</span>
           )}
         </button>
         <button
@@ -82,6 +163,12 @@ export function IntegrationAccordionCard({
       {isExpanded && (
         <div className="border-t border-gray-100 p-3">
           <p className="text-[10px] text-gray-400 leading-relaxed mb-2">{option.description}</p>
+          {loading && (
+            <div className="flex items-center gap-2 mb-2 px-2.5 py-1.5 bg-amber-50 border border-amber-200 rounded-md">
+              <Loader size={10} className="text-amber-500 animate-spin shrink-0" />
+              <span className="text-[10px] text-amber-700">Searching for {option.label} intelligence…</span>
+            </div>
+          )}
           <textarea
             value={text}
             onChange={(e) => setIntegrationText(option.id, e.target.value)}
@@ -92,7 +179,7 @@ export function IntegrationAccordionCard({
             <div className="flex items-center justify-between mt-1.5">
               <span className="text-[9px] text-gray-400">{wordCount} word{wordCount !== 1 ? "s" : ""} — live data</span>
               <button
-                onClick={() => setIntegrationText(option.id, "")}
+                onClick={() => { setIntegrationText(option.id, ""); lastTriggeredRef.current = ""; }}
                 className="text-[9px] text-gray-400 hover:text-gray-600 transition-colors"
               >
                 Clear

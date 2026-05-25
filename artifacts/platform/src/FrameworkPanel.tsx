@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronRight, X, Check, FileText, Zap, GitMerge } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, X, Check, Sparkles } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 
 export interface FrameworkItem {
@@ -287,60 +288,6 @@ export const FRAMEWORK_REGIONS: FrameworkRegion[] = [
   },
 ];
 
-// Pipeline status strip — shown at top of Framework panel body
-export function PipelineStatus() {
-  const { ingestedFiles, notes, integrationTexts, brainstormWordCount, integrationWordCount, activeFrameworkIds } = useWorkspace();
-
-  const readyFiles = ingestedFiles.filter((f) => f.status === "ready").length;
-  const hasNotes = notes.trim().length > 0;
-  const liveSourceCount = Object.values(integrationTexts).filter((t) => t.trim()).length;
-  const hasContent = brainstormWordCount > 0 || integrationWordCount > 0;
-
-  return (
-    <div className="mx-3 mb-3 border border-gray-200 rounded-lg bg-gray-50 overflow-hidden">
-      <div className="px-3 py-2 border-b border-gray-200">
-        <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider">Pipeline</p>
-      </div>
-      <div className="px-3 py-2 space-y-1.5">
-        {/* Incoming: Brainstorm */}
-        <div className="flex items-center gap-2">
-          <FileText size={10} className={brainstormWordCount > 0 ? "text-[#8dc63f]" : "text-gray-300"} />
-          <span className="text-[10px] text-gray-500 flex-1">Brainstorm</span>
-          <span className={`text-[10px] font-medium ${brainstormWordCount > 0 ? "text-[#4a8a10]" : "text-gray-300"}`}>
-            {readyFiles > 0 || hasNotes
-              ? `${readyFiles} file${readyFiles !== 1 ? "s" : ""}${hasNotes ? " + notes" : ""} · ${brainstormWordCount}w`
-              : "no data"}
-          </span>
-        </div>
-
-        {/* Incoming: Integrations */}
-        <div className="flex items-center gap-2">
-          <Zap size={10} className={integrationWordCount > 0 ? "text-[#8dc63f]" : "text-gray-300"} />
-          <span className="text-[10px] text-gray-500 flex-1">Integrations</span>
-          <span className={`text-[10px] font-medium ${integrationWordCount > 0 ? "text-[#4a8a10]" : "text-gray-300"}`}>
-            {liveSourceCount > 0
-              ? `${liveSourceCount} source${liveSourceCount !== 1 ? "s" : ""} · ${integrationWordCount}w`
-              : "no data"}
-          </span>
-        </div>
-
-        {/* Divider */}
-        <div className="border-t border-gray-200 pt-1.5">
-          <div className="flex items-center gap-2">
-            <GitMerge size={10} className={hasContent ? "text-[#8dc63f]" : "text-gray-300"} />
-            <span className="text-[10px] text-gray-500 flex-1">→ Synthesize</span>
-            <span className={`text-[10px] font-medium ${hasContent ? "text-[#4a8a10]" : "text-gray-300"}`}>
-              {hasContent
-                ? `${brainstormWordCount + integrationWordCount}w · ${activeFrameworkIds.length || "default"} lens${activeFrameworkIds.length !== 1 ? "es" : ""}`
-                : "waiting for data"}
-            </span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function FrameworkAccordionCard({
   region,
   isExpanded,
@@ -348,6 +295,7 @@ export function FrameworkAccordionCard({
   onRemove,
   activeFilters,
   onToggleFilter,
+  autoIntegrate,
 }: {
   region: FrameworkRegion;
   isExpanded: boolean;
@@ -355,8 +303,60 @@ export function FrameworkAccordionCard({
   onRemove: () => void;
   activeFilters: string[];
   onToggleFilter: (id: string) => void;
+  autoIntegrate: boolean;
 }) {
+  const { fullText, setActiveFrameworkIds } = useWorkspace();
   const activeCount = region.frameworks.filter((f) => activeFilters.includes(f.id)).length;
+  const [aiSuggestedIds, setAiSuggestedIds] = useState<string[]>([]);
+  const [aiRationale, setAiRationale] = useState("");
+  const [categorizing, setCategorizing] = useState(false);
+  const lastTriggeredRef = useRef("");
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!autoIntegrate) return;
+    if (!fullText.trim()) return;
+    if (fullText === lastTriggeredRef.current) return;
+
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(async () => {
+      lastTriggeredRef.current = fullText;
+      setCategorizing(true);
+
+      try {
+        const response = await fetch("/api/categorize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content: fullText,
+            region: {
+              id: region.id,
+              label: region.label,
+              frameworks: region.frameworks,
+            },
+          }),
+        });
+
+        if (!response.ok) { setCategorizing(false); return; }
+        const data = await response.json() as { suggestedIds: string[]; rationale: string };
+        if (data.suggestedIds?.length > 0) {
+          setAiSuggestedIds(data.suggestedIds);
+          setAiRationale(data.rationale ?? "");
+          // Merge suggested IDs into active filters without removing user-selected ones
+          setActiveFrameworkIds([
+            ...activeFilters.filter((id) => !region.frameworks.some((f) => f.id === id)),
+            ...data.suggestedIds,
+          ]);
+        }
+      } catch { /* ignore */ } finally {
+        setCategorizing(false);
+      }
+    }, 2200);
+
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, [autoIntegrate, fullText, region, activeFilters, setActiveFrameworkIds]);
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
@@ -366,10 +366,18 @@ export function FrameworkAccordionCard({
             ? <ChevronDown size={13} className="text-gray-400 shrink-0" />
             : <ChevronRight size={13} className="text-gray-400 shrink-0" />}
           <span className="text-xs font-semibold text-gray-800">{region.label}</span>
-          {activeCount > 0 && (
+          {categorizing && (
+            <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700 rounded-full leading-none">
+              categorising…
+            </span>
+          )}
+          {!categorizing && activeCount > 0 && (
             <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-[#8dc63f] text-black rounded-full leading-none">
               {activeCount}
             </span>
+          )}
+          {autoIntegrate && !categorizing && !fullText.trim() && (
+            <span className="ml-1.5 text-[10px] text-gray-400 italic">waiting for content…</span>
           )}
         </button>
         <button onClick={onRemove} className="ml-2 text-gray-300 hover:text-gray-500 transition-colors shrink-0">
@@ -379,10 +387,17 @@ export function FrameworkAccordionCard({
 
       {isExpanded && (
         <div className="border-t border-gray-100">
-          <p className="px-3 pt-2 pb-2 text-[10px] text-gray-400 leading-relaxed">{region.description}</p>
+          <p className="px-3 pt-2 pb-1 text-[10px] text-gray-400 leading-relaxed">{region.description}</p>
+          {aiRationale && (
+            <div className="mx-3 mb-2 flex items-start gap-1.5 px-2 py-1.5 bg-[#f8fdf0] border border-[#d4edaa] rounded-md">
+              <Sparkles size={9} className="text-[#8dc63f] mt-0.5 shrink-0" />
+              <span className="text-[10px] text-[#4a8a10] leading-snug">{aiRationale}</span>
+            </div>
+          )}
           <div className="px-2 pb-2 max-h-52 overflow-y-auto">
             {region.frameworks.map((fw) => {
               const active = activeFilters.includes(fw.id);
+              const aiSuggested = aiSuggestedIds.includes(fw.id);
               return (
                 <button
                   key={fw.id}
@@ -396,7 +411,10 @@ export function FrameworkAccordionCard({
                   }`}>
                     {active && <Check size={9} strokeWidth={3} className="text-black" />}
                   </div>
-                  <span className={`text-[11px] leading-snug ${active ? "font-medium" : ""}`}>{fw.label}</span>
+                  <span className={`text-[11px] leading-snug flex-1 ${active ? "font-medium" : ""}`}>{fw.label}</span>
+                  {aiSuggested && (
+                    <span className="text-[9px] px-1 py-0.5 bg-[#8dc63f] text-black rounded font-semibold shrink-0">AI</span>
+                  )}
                 </button>
               );
             })}

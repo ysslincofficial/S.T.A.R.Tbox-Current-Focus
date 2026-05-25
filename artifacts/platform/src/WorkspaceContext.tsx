@@ -24,7 +24,9 @@ interface WorkspaceContextValue {
   // Framework
   activeFrameworkIds: string[];
   toggleFrameworkFilter: (id: string) => void;
+  setActiveFrameworkIds: (ids: string[]) => void;
   // Derived — full context that flows to Synthesize
+  brainstormText: string;
   fullText: string;
   brainstormWordCount: number;
   integrationWordCount: number;
@@ -40,6 +42,8 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   setIntegrationText: () => {},
   activeFrameworkIds: [],
   toggleFrameworkFilter: () => {},
+  setActiveFrameworkIds: () => {},
+  brainstormText: "",
   fullText: "",
   brainstormWordCount: 0,
   integrationWordCount: 0,
@@ -73,6 +77,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  const setActiveFrameworkIdsBulk = useCallback((ids: string[]) => {
+    setActiveFrameworkIds(ids);
+  }, []);
+
   // Brainstorm content
   const fileParts = ingestedFiles
     .filter((f) => f.content)
@@ -104,9 +112,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setIntegrationText,
         activeFrameworkIds,
         toggleFrameworkFilter,
+        brainstormText,
         fullText,
         brainstormWordCount: wordCount(brainstormText),
         integrationWordCount: wordCount(integrationParts),
+        setActiveFrameworkIds: setActiveFrameworkIdsBulk,
       }}
     >
       {children}
