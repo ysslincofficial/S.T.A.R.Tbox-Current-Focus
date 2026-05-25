@@ -1,170 +1,312 @@
-import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, X, Zap, Loader, Database } from "lucide-react";
-import { useWorkspace } from "./WorkspaceContext";
+import { useState } from "react";
+import { ChevronDown, ChevronRight, X, Link, Key, Database } from "lucide-react";
+import { useWorkspace, IntegrationConnection } from "./WorkspaceContext";
 
 export interface IntegrationOption {
   id: string;
   label: string;
   description: string;
-  placeholder: string;
+  type: "hyperlink" | "api" | "database";
 }
 
 export const INTEGRATION_OPTIONS: IntegrationOption[] = [
   {
-    id: "pulse",
-    label: "Pulse",
-    description: "Monitors live signals — news, trends, social discourse — and auto-populates when brainstorm content is present.",
-    placeholder: "Paste live data, news, or research findings here… or enable Auto Integrate.",
+    id: "hyperlink",
+    label: "Hyperlinks",
+    description: "Connect web resources, data portals, and URLs as live reference sources for the workspace.",
+    type: "hyperlink",
   },
   {
-    id: "scraper",
-    label: "Scraper",
-    description: "Extracts structured intelligence from web sources relevant to brainstorm content.",
-    placeholder: "Paste scraped content, CSV rows, or structured data here… or enable Auto Integrate.",
+    id: "api",
+    label: "API Keys",
+    description: "Authenticate and connect external APIs and services using credentials.",
+    type: "api",
   },
   {
-    id: "webhooks",
-    label: "Webhooks",
-    description: "Surfaces real-time event signals from systems relevant to brainstorm content.",
-    placeholder: "Paste webhook payload or event data here… or enable Auto Integrate.",
-  },
-  {
-    id: "data-sync",
-    label: "Data Sync",
-    description: "Syncs external records and metrics relevant to brainstorm content.",
-    placeholder: "Paste synced data or records here… or enable Auto Integrate.",
-  },
-  {
-    id: "auth",
-    label: "Third-party Auth",
-    description: "Identifies access patterns and stakeholder signals relevant to brainstorm content.",
-    placeholder: "Paste user or access data here… or enable Auto Integrate.",
+    id: "database",
+    label: "Database",
+    description: "Connect external databases using host, port, and login credentials.",
+    type: "database",
   },
 ];
+
+function nanoid() {
+  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+}
+
+function ConnectionItem({
+  conn,
+  onRemove,
+}: {
+  conn: IntegrationConnection;
+  onRemove: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  const Icon = conn.type === "hyperlink" ? Link : conn.type === "api" ? Key : Database;
+
+  const summary =
+    conn.type === "hyperlink"
+      ? conn.url ?? ""
+      : conn.type === "api"
+      ? conn.keyPreview ?? "••••••••"
+      : `${conn.host ?? ""}${conn.port ? `:${conn.port}` : ""}${conn.dbName ? `/${conn.dbName}` : ""}`;
+
+  return (
+    <div className="border border-gray-200 rounded-md overflow-hidden mb-1.5 bg-gray-50">
+      <div className="flex items-center px-2.5 py-1.5">
+        <button
+          onClick={() => setExpanded((v) => !v)}
+          className="flex items-center gap-1.5 flex-1 text-left min-w-0"
+        >
+          {expanded ? (
+            <ChevronDown size={11} className="text-gray-400 shrink-0" />
+          ) : (
+            <ChevronRight size={11} className="text-gray-400 shrink-0" />
+          )}
+          <Icon size={11} className="text-[#8dc63f] shrink-0" />
+          <span className="text-[11px] font-semibold text-gray-800 truncate">{conn.label}</span>
+          <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-semibold bg-[#e8f5d0] text-[#4a7a10] rounded-full shrink-0 leading-none">
+            {conn.type === "hyperlink" ? "URL" : conn.type === "api" ? "API" : "DB"}
+          </span>
+        </button>
+        <button
+          onClick={onRemove}
+          className="ml-2 text-gray-300 hover:text-gray-500 transition-colors shrink-0"
+        >
+          <X size={11} />
+        </button>
+      </div>
+
+      {expanded && (
+        <div className="border-t border-gray-200 px-3 py-2 text-[10px] text-gray-500 space-y-0.5">
+          {conn.type === "hyperlink" && (
+            <a
+              href={conn.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#6aaa1e] underline break-all"
+            >
+              {conn.url}
+            </a>
+          )}
+          {conn.type === "api" && (
+            <>
+              <div><span className="text-gray-400">Key:</span> {conn.keyPreview}</div>
+            </>
+          )}
+          {conn.type === "database" && (
+            <>
+              <div><span className="text-gray-400">Host:</span> {conn.host}{conn.port ? `:${conn.port}` : ""}</div>
+              {conn.dbName && <div><span className="text-gray-400">Database:</span> {conn.dbName}</div>}
+              {conn.username && <div><span className="text-gray-400">User:</span> {conn.username}</div>}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function HyperlinkForm({ cardId, onAdd }: { cardId: string; onAdd: (conn: IntegrationConnection) => void }) {
+  const [label, setLabel] = useState("");
+  const [url, setUrl] = useState("");
+
+  const handle = () => {
+    const trimUrl = url.trim();
+    const trimLabel = label.trim() || trimUrl;
+    if (!trimUrl) return;
+    onAdd({ id: nanoid(), cardId, type: "hyperlink", label: trimLabel, url: trimUrl });
+    setLabel("");
+    setUrl("");
+  };
+
+  return (
+    <div className="space-y-1.5 mb-3">
+      <input
+        type="text"
+        value={label}
+        onChange={(e) => setLabel(e.target.value)}
+        placeholder="Label (optional)"
+        className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300"
+      />
+      <input
+        type="url"
+        value={url}
+        onChange={(e) => setUrl(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && handle()}
+        placeholder="https://example.com/data"
+        className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300"
+      />
+      <button
+        onClick={handle}
+        disabled={!url.trim()}
+        className="w-full py-1.5 text-[11px] font-semibold bg-[#8dc63f] hover:bg-[#7ab535] disabled:opacity-40 disabled:cursor-not-allowed text-black rounded-md transition-colors"
+      >
+        Connect
+      </button>
+    </div>
+  );
+}
+
+function ApiKeyForm({ cardId, onAdd }: { cardId: string; onAdd: (conn: IntegrationConnection) => void }) {
+  const [label, setLabel] = useState("");
+  const [apiKey, setApiKey] = useState("");
+
+  const handle = () => {
+    const trimKey = apiKey.trim();
+    const trimLabel = label.trim() || "API Service";
+    if (!trimKey) return;
+    const preview = trimKey.length > 8
+      ? `${trimKey.slice(0, 4)}${"•".repeat(Math.min(trimKey.length - 8, 8))}${trimKey.slice(-4)}`
+      : "••••••••";
+    onAdd({ id: nanoid(), cardId, type: "api", label: trimLabel, keyPreview: preview });
+    setLabel("");
+    setApiKey("");
+  };
+
+  return (
+    <div className="space-y-1.5 mb-3">
+      <input
+        type="text"
+        value={label}
+        onChange={(e) => setLabel(e.target.value)}
+        placeholder="Service name (e.g. Census API)"
+        className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300"
+      />
+      <input
+        type="password"
+        value={apiKey}
+        onChange={(e) => setApiKey(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && handle()}
+        placeholder="API key"
+        className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300 font-mono"
+      />
+      <button
+        onClick={handle}
+        disabled={!apiKey.trim()}
+        className="w-full py-1.5 text-[11px] font-semibold bg-[#8dc63f] hover:bg-[#7ab535] disabled:opacity-40 disabled:cursor-not-allowed text-black rounded-md transition-colors"
+      >
+        Connect
+      </button>
+    </div>
+  );
+}
+
+function DatabaseForm({ cardId, onAdd }: { cardId: string; onAdd: (conn: IntegrationConnection) => void }) {
+  const [label, setLabel] = useState("");
+  const [host, setHost] = useState("");
+  const [port, setPort] = useState("");
+  const [dbName, setDbName] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+
+  const handle = () => {
+    const trimHost = host.trim();
+    if (!trimHost) return;
+    onAdd({
+      id: nanoid(),
+      cardId,
+      type: "database",
+      label: label.trim() || dbName.trim() || trimHost,
+      host: trimHost,
+      port: port.trim(),
+      dbName: dbName.trim(),
+      username: username.trim(),
+    });
+    setLabel(""); setHost(""); setPort(""); setDbName(""); setUsername(""); setPassword("");
+  };
+
+  return (
+    <div className="space-y-1.5 mb-3">
+      <input
+        type="text"
+        value={label}
+        onChange={(e) => setLabel(e.target.value)}
+        placeholder="Connection label (optional)"
+        className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300"
+      />
+      <div className="flex gap-1.5">
+        <input
+          type="text"
+          value={host}
+          onChange={(e) => setHost(e.target.value)}
+          placeholder="Host"
+          className="flex-1 text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300"
+        />
+        <input
+          type="text"
+          value={port}
+          onChange={(e) => setPort(e.target.value)}
+          placeholder="Port"
+          className="w-16 text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300"
+        />
+      </div>
+      <input
+        type="text"
+        value={dbName}
+        onChange={(e) => setDbName(e.target.value)}
+        placeholder="Database name"
+        className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300"
+      />
+      <input
+        type="text"
+        value={username}
+        onChange={(e) => setUsername(e.target.value)}
+        placeholder="Username"
+        className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300"
+      />
+      <input
+        type="password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && handle()}
+        placeholder="Password"
+        className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300"
+      />
+      <button
+        onClick={handle}
+        disabled={!host.trim()}
+        className="w-full py-1.5 text-[11px] font-semibold bg-[#8dc63f] hover:bg-[#7ab535] disabled:opacity-40 disabled:cursor-not-allowed text-black rounded-md transition-colors"
+      >
+        Connect
+      </button>
+    </div>
+  );
+}
 
 export function IntegrationAccordionCard({
   option,
   isExpanded,
   onToggle,
   onRemove,
-  autoIntegrate,
 }: {
   option: IntegrationOption;
   isExpanded: boolean;
   onToggle: () => void;
   onRemove: () => void;
-  autoIntegrate: boolean;
+  autoIntegrate?: boolean;
 }) {
-  const { integrationTexts, setIntegrationText, documentEntries, documentCorpus, notes } = useWorkspace();
-  const text = integrationTexts[option.id] ?? "";
-  const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
-  const [loading, setLoading] = useState(false);
-  const lastTriggeredRef = useRef("");
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const { integrationConnections, addIntegrationConnection, removeIntegrationConnection } = useWorkspace();
+  const connections = integrationConnections.filter((c) => c.cardId === option.id);
 
-  // Full corpus from Document Store + any typed notes
-  const storeCorpus = [documentCorpus, notes.trim()].filter(Boolean).join("\n\n");
-
-  // Stagger each card's trigger so they don't all fire simultaneously.
-  // Pulse fires first at base delay; each subsequent card waits an extra 2 s.
-  // Content is truncated to ~2 000 chars to stay well within Groq's TPM limit.
-  const cardIndex = INTEGRATION_OPTIONS.findIndex((o) => o.id === option.id);
-  const BASE_DELAY = 1800;
-  const STAGGER = 2000;
-  const triggerDelay = BASE_DELAY + cardIndex * STAGGER;
-  const CONTENT_LIMIT = 2000;
-
-  useEffect(() => {
-    if (!autoIntegrate) return;
-    if (!storeCorpus.trim()) return;
-    if (storeCorpus === lastTriggeredRef.current) return;
-
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(async () => {
-
-      if (abortRef.current) abortRef.current.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
-      lastTriggeredRef.current = storeCorpus;
-
-      setLoading(true);
-      let accumulated = "";
-
-      try {
-        const response = await fetch("/api/integrate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            content: storeCorpus.slice(0, CONTENT_LIMIT),
-            sourceType: option.id,
-            sourceName: option.label,
-          }),
-          signal: controller.signal,
-        });
-
-        if (!response.body) { setLoading(false); return; }
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const parts = buffer.split("\n\n");
-          buffer = parts.pop() ?? "";
-          for (const part of parts) {
-            const line = part.replace(/^data: /, "").trim();
-            if (!line) continue;
-            try {
-              const parsed = JSON.parse(line) as { chunk?: string; done?: boolean; error?: string };
-              if (parsed.error) { setLoading(false); return; }
-              if (parsed.chunk) {
-                accumulated += parsed.chunk;
-                setIntegrationText(option.id, accumulated);
-              }
-              if (parsed.done) { setLoading(false); return; }
-            } catch { /* ignore parse errors */ }
-          }
-        }
-      } catch (err) {
-        if ((err as Error).name !== "AbortError") setLoading(false);
-      } finally {
-        setLoading(false);
-      }
-    }, triggerDelay);
-
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, [autoIntegrate, storeCorpus, option.id, option.label, setIntegrationText, triggerDelay]);
-
-  const totalDocWords = documentEntries.reduce((s, e) => s + e.wordCount, 0);
+  const Icon = option.type === "hyperlink" ? Link : option.type === "api" ? Key : Database;
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
       <div className="flex items-center px-3 py-2">
         <button onClick={onToggle} className="flex items-center gap-1.5 flex-1 text-left">
-          {isExpanded
-            ? <ChevronDown size={13} className="text-gray-400 shrink-0" />
-            : <ChevronRight size={13} className="text-gray-400 shrink-0" />}
-          {loading
-            ? <Loader size={12} className="text-[#8dc63f] shrink-0 animate-spin" />
-            : <Zap size={12} className="text-[#8dc63f] shrink-0" />}
+          {isExpanded ? (
+            <ChevronDown size={13} className="text-gray-400 shrink-0" />
+          ) : (
+            <ChevronRight size={13} className="text-gray-400 shrink-0" />
+          )}
+          <Icon size={12} className="text-[#8dc63f] shrink-0" />
           <span className="text-xs font-semibold text-gray-800">{option.label}</span>
-          {loading && (
-            <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700 rounded-full leading-none">
-              searching…
-            </span>
-          )}
-          {!loading && wordCount > 0 && (
+          {connections.length > 0 && (
             <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-[#8dc63f] text-black rounded-full leading-none">
-              {wordCount}w
+              {connections.length}
             </span>
-          )}
-          {autoIntegrate && !loading && !storeCorpus.trim() && (
-            <span className="ml-1.5 text-[10px] text-gray-400 italic">waiting for documents…</span>
           )}
         </button>
         <button
@@ -177,40 +319,30 @@ export function IntegrationAccordionCard({
 
       {isExpanded && (
         <div className="border-t border-gray-100 p-3">
-          {/* Document Store connection indicator */}
-          {documentEntries.length > 0 && (
-            <div className="flex items-center gap-1.5 mb-2 px-2.5 py-1.5 bg-[#f0f8e8] border border-[#c8e89a] rounded-md">
-              <Database size={9} className="text-[#6aaa1e] shrink-0" />
-              <span className="text-[9px] font-semibold text-[#4a7a10]">
-                Document Store connected —
-              </span>
-              <span className="text-[9px] text-[#6aaa1e]">
-                {documentEntries.length} file{documentEntries.length !== 1 ? "s" : ""} · {totalDocWords.toLocaleString()} words · every line included
-              </span>
-            </div>
+          <p className="text-[10px] text-gray-400 leading-relaxed mb-3">{option.description}</p>
+
+          {option.type === "hyperlink" && (
+            <HyperlinkForm cardId={option.id} onAdd={addIntegrationConnection} />
           )}
-          <p className="text-[10px] text-gray-400 leading-relaxed mb-2">{option.description}</p>
-          {loading && (
-            <div className="flex items-center gap-2 mb-2 px-2.5 py-1.5 bg-amber-50 border border-amber-200 rounded-md">
-              <Loader size={10} className="text-amber-500 animate-spin shrink-0" />
-              <span className="text-[10px] text-amber-700">Searching for {option.label} intelligence…</span>
-            </div>
+          {option.type === "api" && (
+            <ApiKeyForm cardId={option.id} onAdd={addIntegrationConnection} />
           )}
-          <textarea
-            value={text}
-            onChange={(e) => setIntegrationText(option.id, e.target.value)}
-            placeholder={option.placeholder}
-            className="w-full h-36 text-[11px] text-gray-700 placeholder-gray-300 resize-none border border-gray-200 rounded-md px-2.5 py-2 leading-relaxed focus:outline-none focus:border-[#8dc63f] transition-colors"
-          />
-          {text.trim() && (
-            <div className="flex items-center justify-between mt-1.5">
-              <span className="text-[9px] text-gray-400">{wordCount} word{wordCount !== 1 ? "s" : ""} — live data</span>
-              <button
-                onClick={() => { setIntegrationText(option.id, ""); lastTriggeredRef.current = ""; }}
-                className="text-[9px] text-gray-400 hover:text-gray-600 transition-colors"
-              >
-                Clear
-              </button>
+          {option.type === "database" && (
+            <DatabaseForm cardId={option.id} onAdd={addIntegrationConnection} />
+          )}
+
+          {connections.length > 0 && (
+            <div>
+              <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wide mb-1.5">
+                Connected sources
+              </p>
+              {connections.map((conn) => (
+                <ConnectionItem
+                  key={conn.id}
+                  conn={conn}
+                  onRemove={() => removeIntegrationConnection(conn.id)}
+                />
+              ))}
             </div>
           )}
         </div>

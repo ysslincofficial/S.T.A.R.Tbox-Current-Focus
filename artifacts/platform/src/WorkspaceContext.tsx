@@ -31,6 +31,19 @@ export interface DocumentEntry {
 }
 
 
+export interface IntegrationConnection {
+  id: string;
+  cardId: string;
+  type: "hyperlink" | "api" | "database";
+  label: string;
+  url?: string;
+  keyPreview?: string;
+  host?: string;
+  port?: string;
+  dbName?: string;
+  username?: string;
+}
+
 export interface InsightCard {
   id: string;
   title: string;
@@ -66,6 +79,9 @@ interface WorkspaceContextValue {
   setNotes: (notes: string) => void;
   integrationTexts: Record<string, string>;
   setIntegrationText: (id: string, text: string) => void;
+  integrationConnections: IntegrationConnection[];
+  addIntegrationConnection: (conn: IntegrationConnection) => void;
+  removeIntegrationConnection: (id: string) => void;
   activeFrameworkIds: string[];
   toggleFrameworkFilter: (id: string) => void;
   setActiveFrameworkIds: (ids: string[]) => void;
@@ -108,6 +124,9 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   setNotes: () => {},
   integrationTexts: {},
   setIntegrationText: () => {},
+  integrationConnections: [],
+  addIntegrationConnection: () => {},
+  removeIntegrationConnection: () => {},
   activeFrameworkIds: [],
   toggleFrameworkFilter: () => {},
   setActiveFrameworkIds: () => {},
@@ -142,6 +161,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [ingestedFiles, setIngestedFiles] = useState<IngestedFile[]>([]);
   const [notes, setNotesState] = useState<string>("");
   const [integrationTexts, setIntegrationTextsState] = useState<Record<string, string>>({});
+  const [integrationConnections, setIntegrationConnections] = useState<IntegrationConnection[]>([]);
   const [activeFrameworkIds, setActiveFrameworkIds] = useState<string[]>([]);
   const [insightCards, setInsightCardsState] = useState<InsightCard[]>([]);
   const [personalStyleCards, setPersonalStyleCardsState] = useState<PersonalStyleCard[]>([]);
@@ -201,6 +221,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setIngestedFiles([]);
     setNotesState("");
     setIntegrationTextsState({});
+    setIntegrationConnections([]);
     setInsightCardsState([]);
     setPersonalStyleCardsState([]);
     setEcosystemScoresState({});
@@ -265,6 +286,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const setIntegrationText = useCallback((id: string, text: string) => {
     setIntegrationTextsState((prev) => ({ ...prev, [id]: text }));
+  }, []);
+
+  const addIntegrationConnection = useCallback((conn: IntegrationConnection) => {
+    setIntegrationConnections((prev) => [...prev, conn]);
+  }, []);
+
+  const removeIntegrationConnection = useCallback((id: string) => {
+    setIntegrationConnections((prev) => prev.filter((c) => c.id !== id));
   }, []);
 
   const toggleFrameworkFilter = useCallback((id: string) => {
@@ -340,6 +369,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       ingestedFiles, addFile, removeFile,
       notes, setNotes,
       integrationTexts, setIntegrationText,
+      integrationConnections, addIntegrationConnection, removeIntegrationConnection,
       activeFrameworkIds, toggleFrameworkFilter,
       setActiveFrameworkIds: setActiveFrameworkIdsBulk,
       documentEntries, documentCorpus,
