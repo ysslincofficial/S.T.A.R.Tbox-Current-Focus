@@ -95,16 +95,17 @@ function RadarChart({ levels, onSet }: { levels: Record<string, number>; onSet: 
 }
 
 function BusinessCard({ onRemove, isExpanded, onToggle }: CardProps) {
-  const { setIntegrationText } = useWorkspace();
+  const { setIntegrationText, setEcosystemScore } = useWorkspace();
   const [levels, setLevels] = useState<Record<string, number>>(Object.fromEntries(BIZ_DOMAINS.map((d) => [d.id, 0])));
   const handleSet = useCallback((id: string, val: number) => {
     setLevels((prev) => {
       const next = { ...prev, [id]: val };
       const parts = BIZ_DOMAINS.filter((d) => next[d.id] > 0).map((d) => `${d.label}: ${SIGNAL_LABELS[next[d.id]]}`);
       setIntegrationText("business-intel", parts.length ? `Business Intelligence\n${parts.join("\n")}` : "");
+      setEcosystemScore("business", Object.values(next).reduce((a, b) => a + b, 0) / BIZ_DOMAINS.length);
       return next;
     });
-  }, [setIntegrationText]);
+  }, [setIntegrationText, setEcosystemScore]);
   const active = Object.values(levels).filter(Boolean).length;
   return (
     <AccordionShell icon={<TrendingUp size={11} className="text-slate-500 shrink-0" />}
@@ -182,7 +183,7 @@ function StakeholderHeatmap({ active, onToggle }: { active: Set<string>; onToggl
 }
 
 function CommunityCard({ onRemove, isExpanded, onToggle }: CardProps) {
-  const { setIntegrationText } = useWorkspace();
+  const { setIntegrationText, setEcosystemScore } = useWorkspace();
   const [sentiment, setSentiment] = useState<string | null>(null);
   const [active, setActive] = useState<Set<string>>(new Set());
   const sync = useCallback((s: string | null, a: Set<string>) => {
@@ -190,7 +191,8 @@ function CommunityCard({ onRemove, isExpanded, onToggle }: CardProps) {
     if (s) parts.push(`Sentiment: ${SENTIMENT_SEGMENTS.find((x) => x.id === s)?.label}`);
     if (a.size) parts.push(`Stakeholders: ${[...a].join(", ")}`);
     setIntegrationText("community-intel", parts.length ? `Community Intelligence\n${parts.join("\n")}` : "");
-  }, [setIntegrationText]);
+    setEcosystemScore("community", (s ? 1 : 0) * 2 + Math.min(a.size, 2));
+  }, [setIntegrationText, setEcosystemScore]);
   const pickSentiment = (id: string) => { const next = sentiment === id ? null : id; setSentiment(next); sync(next, active); };
   const toggleStakeholder = (id: string) => { setActive((prev) => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); sync(sentiment, next); return next; }); };
   return (
@@ -234,16 +236,17 @@ function VennDiagram({ levels, onCycle }: { levels: Record<string, number>; onCy
 }
 
 function CulturalCard({ onRemove, isExpanded, onToggle }: CardProps) {
-  const { setIntegrationText } = useWorkspace();
+  const { setIntegrationText, setEcosystemScore } = useWorkspace();
   const [levels, setLevels] = useState<Record<string, number>>(Object.fromEntries(CULTURAL_LENSES.map((l) => [l.id, 0])));
   const cycle = useCallback((id: string) => {
     setLevels((prev) => {
       const next = { ...prev, [id]: (prev[id] + 1) % 4 };
       const parts = CULTURAL_LENSES.filter((l) => next[l.id] > 0).map((l) => `${l.label}: ${INTENSITY_LABELS[next[l.id]]}`);
       setIntegrationText("cultural-intel", parts.length ? `Cultural Intelligence\n${parts.join("\n")}` : "");
+      setEcosystemScore("cultural", Object.values(next).reduce((a, b) => a + b, 0) / CULTURAL_LENSES.length);
       return next;
     });
-  }, [setIntegrationText]);
+  }, [setIntegrationText, setEcosystemScore]);
   return (
     <AccordionShell icon={<Compass size={11} className="text-slate-500 shrink-0" />}
       label="Cultural Intelligence" isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove}>
@@ -300,16 +303,17 @@ function EcologicalHeatmap({ levels, onSet }: { levels: Record<string, number>; 
 }
 
 function EcologicalCard({ onRemove, isExpanded, onToggle }: CardProps) {
-  const { setIntegrationText } = useWorkspace();
+  const { setIntegrationText, setEcosystemScore } = useWorkspace();
   const [levels, setLevels] = useState<Record<string, number>>(Object.fromEntries(ECO_AREAS.map((a) => [a.id, 0])));
   const handleSet = useCallback((id: string, val: number) => {
     setLevels((prev) => {
       const next = { ...prev, [id]: val };
       const parts = ECO_AREAS.filter((a) => next[a.id] > 0).map((a) => `${a.label}: ${ECO_COLS[next[a.id]]} impact`);
       setIntegrationText("ecological-intel", parts.length ? `Ecological Intelligence\n${parts.join("\n")}` : "");
+      setEcosystemScore("ecological", Object.values(next).reduce((a, b) => a + b, 0) / ECO_AREAS.length);
       return next;
     });
-  }, [setIntegrationText]);
+  }, [setIntegrationText, setEcosystemScore]);
   return (
     <AccordionShell icon={<Leaf size={11} className="text-slate-500 shrink-0" />}
       label="Ecological Intelligence" isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove}>

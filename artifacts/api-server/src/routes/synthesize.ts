@@ -3,7 +3,6 @@ import OpenAI from "openai";
 
 const router: IRouter = Router();
 
-// Groq is OpenAI-compatible — just swap base URL and key
 const openai = new OpenAI({
   apiKey: process.env["GROQ_API_KEY"],
   baseURL: "https://api.groq.com/openai/v1",
@@ -24,59 +23,81 @@ const CULTURAL_FRAMEWORKS: Record<string, string> = {
   "Feminist Economics": "Analyse through feminist economics — surface unpaid care work, gendered labour markets, reproductive economies, and the intersectional impacts of economic structures on different communities.",
 };
 
+// ── POST /synthesize ──────────────────────────────────────────────────────────
+// Accepts an array of frameworks and makes ONE batched AI call for all of them.
+// Backward-compatible: also accepts a single `framework` string.
+
 router.post("/synthesize", async (req, res) => {
-  const { content, framework, context } = req.body as {
+  const { content, frameworks, framework, context } = req.body as {
     content: string;
-    framework: string;
+    frameworks?: string[];
+    framework?: string;
     context?: string;
   };
 
-  if (!content || !framework) {
-    res.status(400).json({ error: "content and framework are required" });
+  const frameworkList: string[] =
+    frameworks?.length
+      ? frameworks
+      : framework
+      ? [framework]
+      : ["Systems Thinking"];
+
+  if (!content) {
+    res.status(400).json({ error: "content is required" });
     return;
   }
 
-  const frameworkInstruction = CULTURAL_FRAMEWORKS[framework] ?? `Apply the ${framework} analytical framework.`;
+  // Build one combined prompt block for all frameworks
+  const frameworkBlocks = frameworkList
+    .map((fw) => {
+      const instruction =
+        CULTURAL_FRAMEWORKS[fw] ?? `Apply the ${fw} analytical framework.`;
+      return `=== ${fw} ===\n${instruction}`;
+    })
+    .join("\n\n");
 
-  const systemPrompt = `You are a cultural intelligence synthesis engine for a regional community development platform. 
-Your role is to analyse information through diverse cultural, philosophical, and sociological frameworks — drawing from the full breadth of human experience across traditions, geographies, languages, and time.
+  const systemPrompt = `You are a cultural intelligence synthesis engine for a regional community development platform.
+Your role is to analyse information through multiple cultural, philosophical, and sociological frameworks simultaneously.
 
-You must return ONLY a valid JSON array of insight cards. No other text.
+Return ONLY a valid JSON array of insight cards. No other text, no markdown, no explanation.
 
-Each card has this shape:
+Each card must follow this exact shape:
 {
-  "id": "unique-string",
+  "id": "unique-kebab-string",
   "title": "short insight title (5-8 words)",
-  "lens": "the framework name",
+  "lens": "the exact framework name as provided",
   "finding": "2-3 sentence key finding from this cultural perspective",
   "action": "concrete recommended action (1-2 sentences)",
   "tension": "a tension or complexity this lens surfaces (1 sentence)"
 }
 
-Return between 3 and 6 cards. Each card should surface a genuinely different insight — not repetitions of the same point.`;
+Return 2-3 cards per framework. Each card must surface a genuinely different insight — not repetitions.
+Total: ${frameworkList.length * 2}–${frameworkList.length * 3} cards covering ALL frameworks listed.`;
 
-  // Keep well within Groq free-tier limits (12 000 TPM total = input + output).
-  // System prompt ≈ 200 tokens, framework instruction ≈ 100, content budget ≈ 2 500 tokens
-  // (~3 500 chars), max output 1 500 tokens → total request ≈ 4 300 tokens.
-  const truncatedContent = content.slice(0, 3500);
+  // Content budget: cap per framework to stay within token limits
+  const charBudget = Math.min(6000, Math.floor(9000 / frameworkList.length) * frameworkList.length);
+  const truncatedContent = content.slice(0, charBudget);
 
-  const userPrompt = `Framework: ${framework}
-Framework instruction: ${frameworkInstruction}
-${context ? `Additional context: ${context.slice(0, 500)}` : ""}
+  const userPrompt = `Analyse the content below through ALL of the following frameworks. Return cards for every framework listed.
 
-Content to analyse:
+FRAMEWORKS TO APPLY:
+${frameworkBlocks}
+${context ? `\nAdditional context: ${context.slice(0, 400)}\n` : ""}
+CONTENT TO ANALYSE:
 ${truncatedContent}
 
-Return the insight cards as a JSON array.`;
+Return all insight cards as a single JSON array covering every framework above.`;
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
 
   try {
-    res.setHeader("Content-Type", "text/event-stream");
-    res.setHeader("Cache-Control", "no-cache");
-    res.setHeader("Connection", "keep-alive");
+    const maxTokens = Math.min(4096, frameworkList.length * 500 + 500);
 
     const stream = await openai.chat.completions.create({
       model: "llama-3.3-70b-versatile",
-      max_completion_tokens: 1500,
+      max_completion_tokens: maxTokens,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
@@ -93,11 +114,14 @@ Return the insight cards as a JSON array.`;
       }
     }
 
-    // Parse and send the final cards
     const jsonMatch = fullResponse.match(/\[[\s\S]*\]/);
     if (jsonMatch) {
-      const cards = JSON.parse(jsonMatch[0]);
-      res.write(`data: ${JSON.stringify({ done: true, cards })}\n\n`);
+      try {
+        const cards = JSON.parse(jsonMatch[0]);
+        res.write(`data: ${JSON.stringify({ done: true, cards })}\n\n`);
+      } catch {
+        res.write(`data: ${JSON.stringify({ done: true, cards: [] })}\n\n`);
+      }
     } else {
       res.write(`data: ${JSON.stringify({ done: true, cards: [] })}\n\n`);
     }

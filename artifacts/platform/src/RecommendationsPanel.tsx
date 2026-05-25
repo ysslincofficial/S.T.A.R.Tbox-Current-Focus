@@ -1,7 +1,7 @@
-import { useState, useRef, useCallback } from "react";
-import { ChevronDown, ChevronRight, X, Sparkles, Loader2, Check } from "lucide-react";
+import { useState, useCallback, useEffect } from "react";
+import { ChevronDown, ChevronRight, X, Sparkles, Check } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
-import type { InventorySortMode } from "./WorkspaceContext";
+import type { InventorySortMode, InsightCard } from "./WorkspaceContext";
 
 export interface RecommendationOption {
   id: string;
@@ -10,87 +10,75 @@ export interface RecommendationOption {
 }
 
 export const RECOMMENDATION_OPTIONS: RecommendationOption[] = [
-  { id: "quick-wins",    label: "Quick Wins",              content: "High-impact, low-effort actions you can act on immediately." },
-  { id: "strategic",     label: "Strategic Moves",         content: "Longer-horizon decisions that reshape your competitive position." },
-  { id: "priority",      label: "Priority Actions",        content: "The most important next steps ranked by impact." },
-  { id: "next-steps",    label: "Next Steps",              content: "A clear, sequential list of what happens after this session." },
-  { id: "roadmap",       label: "Roadmap Items",           content: "Initiatives to add to your product or strategic roadmap." },
-  { id: "launch-plan",   label: "Launch Plan",             content: "A phased plan for bringing your idea, product, or initiative to market." },
-  { id: "org-structure", label: "Organizational Structure",content: "How your information should be sorted and structured — personalized to how you think and work." },
+  { id: "quick-wins",    label: "Quick Wins",               content: "High-impact, low-effort actions you can act on immediately." },
+  { id: "strategic",     label: "Strategic Moves",          content: "Longer-horizon decisions that reshape your competitive position." },
+  { id: "priority",      label: "Priority Actions",         content: "The most important next steps ranked by impact." },
+  { id: "next-steps",    label: "Next Steps",               content: "A clear, sequential list of what happens after this session." },
+  { id: "roadmap",       label: "Roadmap Items",            content: "Initiatives to add to your product or strategic roadmap." },
+  { id: "launch-plan",   label: "Launch Plan",              content: "A phased plan for bringing your idea, product, or initiative to market." },
+  { id: "org-structure", label: "Organizational Structure", content: "How your information should be sorted and structured — personalized to how you think and work." },
 ];
 
-// ── Organizational Structure body ─────────────────────────────────────────────
+// ── Org-structure body — fully algorithmic ─────────────────────────────────────
 
-const SORT_META: Record<string, { label: string; icon: string; color: string }> = {
-  alpha: { label: "A–Z (Alphabetical)", icon: "🔤", color: "#6366f1" },
-  date:  { label: "By Date",            icon: "📅", color: "#0ea5e9" },
-  type:  { label: "By File Type",       icon: "🗂️", color: "#f59e0b" },
+const SORT_META: Record<string, { label: string; icon: string }> = {
+  alpha: { label: "A–Z (Alphabetical)", icon: "🔤" },
+  date:  { label: "By Date",            icon: "📅" },
+  type:  { label: "By File Type",       icon: "🗂️" },
 };
 
 function OrgStructureBody({ description }: { description: string }) {
-  const { fullText, setInventorySortMode, inventorySortMode } = useWorkspace();
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState("");
-  const [suggestedMode, setSuggestedMode] = useState<InventorySortMode | null>(null);
+  const { fullText, setInventorySortMode, inventorySortMode, insightCards, integrationTexts } = useWorkspace();
+  const [result, setResult] = useState<{ mode: InventorySortMode; reasoning: string } | null>(null);
   const [applied, setApplied] = useState(false);
-  const loadingRef = useRef(false);
 
-  const generate = useCallback(async () => {
-    if (!fullText.trim() || loadingRef.current) return;
-    loadingRef.current = true;
-    setLoading(true);
-    setResult("");
-    setSuggestedMode(null);
+  const generate = useCallback(() => {
+    // 1. Date/timeline density in content
+    const datePatterns = /\b(january|february|march|april|may|june|july|august|september|october|november|december|\b\d{4}\b|q[1-4]\b|phase \d|timeline|schedule|roadmap|deadline|milestone)\b/gi;
+    const dateMatches = (fullText.match(datePatterns) || []).length;
+
+    // 2. File-type diversity from inventory integration texts
+    const inventoryText = Object.entries(integrationTexts)
+      .filter(([key]) => key.startsWith("inventory"))
+      .map(([, v]) => v)
+      .join("\n");
+    const typeMatches = inventoryText.match(/\[(document|image|video|audio|product|file|note|link|other)\]/g) || [];
+    const uniqueTypes = new Set(typeMatches.map((t) => t.slice(1, -1))).size;
+
+    // 3. Framework lens diversity
+    const lensCount = new Set(insightCards.map((c) => c.lens)).size;
+
+    let mode: InventorySortMode;
+    let reasoning: string;
+
+    if (uniqueTypes >= 3) {
+      mode = "type";
+      reasoning = `Your inventory contains ${uniqueTypes} different file types — grouping by type makes it easier to find what you need at a glance.`;
+    } else if (dateMatches >= 4) {
+      mode = "date";
+      reasoning = `Your workspace references timelines and phases ${dateMatches} times — chronological sorting tracks the natural progression of your work.`;
+    } else if (lensCount > 2) {
+      mode = "alpha";
+      reasoning = `With ${lensCount} analytical frameworks active, alphabetical sorting provides a consistent, neutral reference point across diverse knowledge traditions.`;
+    } else {
+      mode = "alpha";
+      reasoning = "Alphabetical sorting gives quick, predictable access — ideal for a focused collection where you know what you're looking for.";
+    }
+
+    setResult({ mode, reasoning });
     setApplied(false);
-
-    try {
-      const res = await fetch("/api/integrate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          content: fullText,
-          sourceType: "org-structure",
-          sourceName: "Organizational Structure",
-        }),
-      });
-      if (!res.ok || !res.body) return;
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let full = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const parts = buffer.split("\n\n");
-        buffer = parts.pop() ?? "";
-        for (const part of parts) {
-          if (!part.startsWith("data: ")) continue;
-          try {
-            const data = JSON.parse(part.slice(6));
-            if (data.chunk) { full += data.chunk; setResult(full); }
-            if (data.done) {
-              const m = full.match(/\b(alpha|date|type)\b/i);
-              if (m) setSuggestedMode(m[1].toLowerCase() as InventorySortMode);
-            }
-          } catch {}
-        }
-      }
-    } catch (e) { console.error(e); }
-    finally { loadingRef.current = false; setLoading(false); }
-  }, [fullText]);
+  }, [fullText, insightCards, integrationTexts]);
 
   const apply = () => {
-    if (!suggestedMode) return;
-    setInventorySortMode(suggestedMode);
+    if (!result) return;
+    setInventorySortMode(result.mode);
     setApplied(true);
   };
 
   const reset = () => {
     setInventorySortMode(null);
     setApplied(false);
+    setResult(null);
   };
 
   if (!fullText.trim()) {
@@ -99,44 +87,42 @@ function OrgStructureBody({ description }: { description: string }) {
 
   return (
     <div className="space-y-3">
-      <button onClick={generate} disabled={loading}
-        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
-          !loading ? "bg-[#8dc63f] hover:bg-[#7ab535] text-black" : "bg-gray-100 text-gray-400 cursor-not-allowed"
-        }`}>
-        {loading ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
-        {loading ? "Analysing…" : "Generate Recommendation"}
+      <button
+        onClick={generate}
+        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors bg-[#8dc63f] hover:bg-[#7ab535] text-black"
+      >
+        <Sparkles size={11} />
+        Analyse Structure
       </button>
 
       {result && (
         <div className="border border-gray-200 rounded-lg p-3 space-y-3">
-          <p className="text-[11px] text-gray-700 leading-relaxed">{result}</p>
-
-          {suggestedMode && (
-            <div className="border-t border-gray-100 pt-3 space-y-2">
-              <p className="text-[9px] font-bold uppercase tracking-wider text-gray-400">Recommended structure</p>
-              <div className="flex items-center gap-2 p-2 rounded-md bg-gray-50">
-                <span className="text-[14px]">{SORT_META[suggestedMode]?.icon}</span>
-                <span className="text-[11px] font-semibold text-gray-800">{SORT_META[suggestedMode]?.label}</span>
-              </div>
-
-              {!applied ? (
-                <button onClick={apply}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors w-full justify-center">
-                  Apply to Inventory
-                </button>
-              ) : (
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#f0f8e8] text-[#4a8a10] rounded-md border border-[#c8e89a]">
-                    <Check size={11} />
-                    Applied — Inventory is now sorted {SORT_META[suggestedMode]?.label}
-                  </div>
-                  <button onClick={reset} className="text-[10px] text-gray-400 hover:text-gray-600 transition-colors w-full text-center">
-                    Reset to manual sorting
-                  </button>
-                </div>
-              )}
+          <p className="text-[11px] text-gray-700 leading-relaxed">{result.reasoning}</p>
+          <div className="border-t border-gray-100 pt-3 space-y-2">
+            <p className="text-[9px] font-bold uppercase tracking-wider text-gray-400">Recommended structure</p>
+            <div className="flex items-center gap-2 p-2 rounded-md bg-gray-50">
+              <span className="text-[14px]">{SORT_META[result.mode]?.icon}</span>
+              <span className="text-[11px] font-semibold text-gray-800">{SORT_META[result.mode]?.label}</span>
             </div>
-          )}
+            {!applied ? (
+              <button
+                onClick={apply}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors w-full justify-center"
+              >
+                Apply to Inventory
+              </button>
+            ) : (
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#f0f8e8] text-[#4a8a10] rounded-md border border-[#c8e89a]">
+                  <Check size={11} />
+                  Applied — Inventory is now sorted {SORT_META[result.mode]?.label}
+                </div>
+                <button onClick={reset} className="text-[10px] text-gray-400 hover:text-gray-600 transition-colors w-full text-center">
+                  Reset to manual sorting
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -153,17 +139,19 @@ function OrgStructureBody({ description }: { description: string }) {
   );
 }
 
+// ── Empty state ────────────────────────────────────────────────────────────────
+
 function EmptyPipelineNote({ description }: { description: string }) {
   const { brainstormText, fullText } = useWorkspace();
+  if (!brainstormText.trim()) {
+    return <p className="text-[11px] text-gray-400 leading-relaxed">{description}</p>;
+  }
   if (fullText.trim()) {
     return (
       <p className="text-[11px] text-gray-400 italic leading-relaxed">
         Run Generate in the Synthesize panel to surface recommendations here.
       </p>
     );
-  }
-  if (!brainstormText.trim()) {
-    return <p className="text-[11px] text-gray-400 leading-relaxed">{description}</p>;
   }
   return (
     <p className="text-[11px] text-gray-400 italic leading-relaxed">
@@ -172,8 +160,33 @@ function EmptyPipelineNote({ description }: { description: string }) {
   );
 }
 
+// ── Ecosystem → Recommendations weighting ─────────────────────────────────────
+
+function weightCard(card: InsightCard, scores: Record<string, number>): number {
+  const lens = card.lens.toLowerCase();
+  let s = 0;
+  const biz = scores.business || 0;
+  const com = scores.community || 0;
+  const cul = scores.cultural || 0;
+  const eco = scores.ecological || 0;
+  if (biz > 0 && (lens.includes("system") || lens.includes("complex") || lens.includes("market") || lens.includes("economics"))) s += biz;
+  if (com > 0 && (lens.includes("ubuntu") || lens.includes("feminist") || lens.includes("decolonial") || lens.includes("appreciative"))) s += com;
+  if (cul > 0 && (lens.includes("confucian") || lens.includes("spiral") || lens.includes("ikigai") || lens.includes("cultural") || lens.includes("indigenous"))) s += cul;
+  if (eco > 0 && (lens.includes("indigenous") || lens.includes("regenerative") || lens.includes("ecological"))) s += eco;
+  return s;
+}
+
+// ── Card body — all view modes ─────────────────────────────────────────────────
+
 function CardBody({ optionId, description }: { optionId: string; description: string }) {
-  const { insightCards } = useWorkspace();
+  const { insightCards, ecosystemScores, setTopPriorityLens } = useWorkspace();
+
+  // Wire Ecosystem → Recommendations → topPriorityLens signal
+  useEffect(() => {
+    if (optionId !== "priority" || !insightCards.length) return;
+    const sorted = [...insightCards].sort((a, b) => weightCard(b, ecosystemScores) - weightCard(a, ecosystemScores));
+    setTopPriorityLens(sorted[0]?.lens ?? null);
+  }, [optionId, insightCards, ecosystemScores, setTopPriorityLens]);
 
   if (!insightCards.length) {
     return <EmptyPipelineNote description={description} />;
@@ -209,9 +222,13 @@ function CardBody({ optionId, description }: { optionId: string; description: st
   }
 
   if (optionId === "priority") {
-    const sorted = [...insightCards];
+    const sorted = [...insightCards].sort((a, b) => weightCard(b, ecosystemScores) - weightCard(a, ecosystemScores));
+    const hasEcosystem = Object.values(ecosystemScores).some((v) => v > 0);
     return (
       <div className="space-y-1.5">
+        {hasEcosystem && (
+          <p className="text-[9px] text-[#4a8a10] italic mb-2 leading-relaxed">Weighted by your Ecosystem signals</p>
+        )}
         {sorted.map((card, i) => (
           <div key={card.id} className="flex items-start gap-2 p-2 rounded bg-gray-50">
             <span className="text-[10px] font-bold text-gray-400 shrink-0 w-4 text-right mt-0.5">{i + 1}</span>
@@ -278,9 +295,7 @@ function CardBody({ optionId, description }: { optionId: string; description: st
               <span className="text-[9px] font-bold uppercase tracking-wider" style={{ color: phase.color }}>{phase.label}</span>
               <div className="h-px flex-1" style={{ backgroundColor: phase.color + "40" }} />
             </div>
-            {phase.cards.length === 0 && (
-              <p className="text-[10px] text-gray-300 text-center italic">—</p>
-            )}
+            {phase.cards.length === 0 && <p className="text-[10px] text-gray-300 text-center italic">—</p>}
             <div className="space-y-1">
               {phase.cards.map((card, i) => (
                 <div key={card.id} className="flex gap-2 items-start p-1.5 rounded" style={{ backgroundColor: phase.color + "08" }}>
@@ -300,6 +315,8 @@ function CardBody({ optionId, description }: { optionId: string; description: st
 
   return null;
 }
+
+// ── Accordion card ─────────────────────────────────────────────────────────────
 
 export function RecommendationsAccordionCard({
   option,

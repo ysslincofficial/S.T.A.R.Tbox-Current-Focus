@@ -85,21 +85,16 @@ export function GenerateCard({
       ? activeFrameworkIds.slice(0, 6).map(getLabelForId)
       : ["Systems Thinking"];
 
-    const accumulated: InsightCard[] = [];
-
     try {
-      for (const fw of frameworks) {
-        const response = await fetch("/api/synthesize", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content: fullText.slice(0, 12000), framework: fw }),
-        });
+      const response = await fetch("/api/synthesize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: fullText.slice(0, 12000), frameworks }),
+      });
 
-        if (!response.ok || !response.body) {
-          setError(`API error: ${response.status}`);
-          break;
-        }
-
+      if (!response.ok || !response.body) {
+        setError(`API error: ${response.status}`);
+      } else {
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
@@ -117,9 +112,8 @@ export function GenerateCard({
               if (data.chunk) setStreamText((t) => t + data.chunk);
               if (data.done && data.cards?.length) {
                 const newCards = data.cards as InsightCard[];
-                accumulated.push(...newCards);
-                setCards((prev) => [...prev, ...newCards]);
-                setInsightCards([...accumulated]);
+                setCards(newCards);
+                setInsightCards(newCards);
                 setStreamText("");
               }
               if (data.error) setError(data.error);

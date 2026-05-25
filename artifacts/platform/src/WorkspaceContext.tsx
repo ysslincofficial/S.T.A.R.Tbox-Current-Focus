@@ -80,6 +80,13 @@ interface WorkspaceContextValue {
   removeFromInventory: (id: string) => void;
   location: GeoLocation | null;
   setLocation: (loc: GeoLocation | null) => void;
+  // ── Pipeline signals ─────────────────────────────────────────────────────────
+  ecosystemScores: Record<string, number>;
+  setEcosystemScore: (key: string, value: number) => void;
+  topPriorityLens: string | null;
+  setTopPriorityLens: (lens: string | null) => void;
+  designSignal: string | null;
+  setDesignSignal: (signal: string | null) => void;
   // ── Document Store ──────────────────────────────────────────────────────────
   documentEntries: DocumentEntry[];  // full content per file — the go-between store
   documentCorpus: string;            // bounded excerpt for API consumption
@@ -115,6 +122,12 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   removeFromInventory: () => {},
   location: null,
   setLocation: () => {},
+  ecosystemScores: {},
+  setEcosystemScore: () => {},
+  topPriorityLens: null,
+  setTopPriorityLens: () => {},
+  designSignal: null,
+  setDesignSignal: () => {},
   documentEntries: [],
   documentCorpus: "",
   brainstormText: "",
@@ -135,6 +148,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [inventorySortMode, setInventorySortModeState] = useState<InventorySortMode | null>(null);
   const [inventoryFiles, setInventoryFiles] = useState<IngestedFile[]>([]);
   const [location, setLocationState] = useState<GeoLocation | null>(null);
+  const [ecosystemScores, setEcosystemScoresState] = useState<Record<string, number>>({});
+  const [topPriorityLens, setTopPriorityLensState] = useState<string | null>(null);
+  const [designSignal, setDesignSignalState] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const notesDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -263,6 +279,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setInventoryFiles((prev) => prev.filter((f) => f.id !== id));
   }, []);
   const setLocation = useCallback((loc: GeoLocation | null) => setLocationState(loc), []);
+  const setEcosystemScore = useCallback((key: string, value: number) => {
+    setEcosystemScoresState((prev) => ({ ...prev, [key]: value }));
+  }, []);
+  const setTopPriorityLens = useCallback((lens: string | null) => setTopPriorityLensState(lens), []);
+  const setDesignSignal = useCallback((signal: string | null) => setDesignSignalState(signal), []);
 
   // ── Document Store: full content per file, every line kept ──────────────────
   const documentEntries = useMemo((): DocumentEntry[] =>
@@ -322,6 +343,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       inventorySortMode, setInventorySortMode,
       inventoryFiles, addToInventory, removeFromInventory,
       location, setLocation,
+      ecosystemScores, setEcosystemScore,
+      topPriorityLens, setTopPriorityLens,
+      designSignal, setDesignSignal,
       sessionId, newSession,
     }}>
       {children}

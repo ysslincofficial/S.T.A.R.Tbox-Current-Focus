@@ -15,7 +15,7 @@ export interface InventoryOption {
 export const INVENTORY_OPTIONS: InventoryOption[] = [
   { id: "all-items",         label: "All Items",         description: "Your complete inventory — add anything and sort by name, date, or type." },
   { id: "brainstorm-files",  label: "Brainstorm Files",  description: "Files sent directly from the Brainstorm panel — documents, images, video, audio, data." },
-  { id: "marketplace-items", label: "Marketplace Items", description: "Products and listings from your Buy and Sell activity, catalogued as inventory." },
+  { id: "marketplace-items", label: "Marketplace Items", description: "Won deals from your Negotiate activity, catalogued as inventory." },
 ];
 
 type ItemType = "document" | "image" | "video" | "audio" | "product" | "file" | "note" | "link" | "other";
@@ -381,7 +381,7 @@ function MarketplaceItemsCard({
   const { integrationTexts } = useWorkspace();
   const [sort, setSort] = useState<SortMode>("alpha");
 
-  const marketplaceText = integrationTexts["marketplace-sell"] || "";
+  const marketplaceText = integrationTexts["marketplace-won"] || "";
   const hasItems = marketplaceText.trim().length > 0;
 
   const [items, setItems] = useState<InventoryItem[]>([]);
@@ -390,7 +390,7 @@ function MarketplaceItemsCard({
   useEffect(() => {
     if (!hasItems || parsedRef.current) return;
     parsedRef.current = true;
-    const lines = marketplaceText.split("\n").filter((l) => l.trim() && l !== "Marketplace sell:");
+    const lines = marketplaceText.split("\n").filter((l) => l.trim() && !l.startsWith("Won Deals:"));
     const parsed: InventoryItem[] = lines.slice(0, 20).map((line) => ({
       id: crypto.randomUUID(),
       name: line.trim(),
@@ -421,7 +421,7 @@ function MarketplaceItemsCard({
         <div className="border-t border-gray-100 px-3 pb-3 pt-2">
           {!hasItems ? (
             <p className="text-[11px] text-gray-400 italic leading-relaxed">
-              Create listings in the Marketplace (Sell) to see them catalogued here.
+              Mark deals as Won in the Marketplace (Negotiate) to see them catalogued here.
             </p>
           ) : (
             <>

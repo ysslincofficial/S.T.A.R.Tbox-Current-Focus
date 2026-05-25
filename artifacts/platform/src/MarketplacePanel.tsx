@@ -1,7 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from "react";
-import { ChevronDown, ChevronRight, X, Plus, ShoppingBag, Tag, Loader2, Sparkles, Zap, ArrowLeftRight } from "lucide-react";
+import { ChevronDown, ChevronRight, X, Plus, ShoppingBag, Tag, Sparkles, Zap, ArrowLeftRight } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
-import { FRAMEWORK_REGIONS } from "./FrameworkPanel";
 
 export interface MarketplaceOption {
   id: string;
@@ -24,84 +23,64 @@ interface Listing {
   mode: "buy" | "sell";
 }
 
-function getLabelForId(id: string): string {
-  for (const region of FRAMEWORK_REGIONS) {
-    const fw = region.frameworks.find((f) => f.id === id);
-    if (fw) return fw.label;
-  }
-  return id;
-}
-
-// ── AI Suggestions hook ────────────────────────────────────────────────────────
+// ── Algorithmic suggestions — derived from insightCards + ecosystemScores ──────
 
 function useMarketplaceSuggest(mode: "buy" | "sell") {
-  const { fullText, activeFrameworkIds, setIntegrationText } = useWorkspace();
-  const [loading, setLoading] = useState(false);
+  const { insightCards, ecosystemScores, designSignal, setIntegrationText } = useWorkspace();
   const [suggestions, setSuggestions] = useState<Array<{ title: string; description: string; price: string }>>([]);
-  const loadingRef = useRef(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const generate = useCallback(async () => {
-    if (!fullText.trim() || loadingRef.current) return;
-    loadingRef.current = true;
-    setLoading(true);
-    setSuggestions([]);
+  const generate = useCallback(() => {
+    if (!insightCards.length) return;
 
-    const frameworks = activeFrameworkIds.map(getLabelForId);
-    const verb = mode === "sell" ? "sell" : "buy";
-    const systemPrompt = `You are a marketplace intelligence AI. Based on workspace content and active cultural frameworks, suggest 4-5 things the user could ${verb}. Return ONLY a valid JSON array. Each item: {"title": "short listing title", "description": "1 sentence description", "price": "suggested price range"}. Be specific to the content — not generic.`;
-    const userPrompt = `${frameworks.length ? `Cultural frameworks: ${frameworks.join(", ")}\n` : ""}Workspace content:\n${fullText.slice(0, 6000)}\n\nSuggest ${verb} listings as JSON.`;
+    const acquireKeywords = /\b(build|acquire|hire|invest|develop|partner|access|obtain|connect|engage|learn|train|adopt|source|fund|contract)\b/i;
+    const offerKeywords = /\b(share|offer|provide|teach|consult|support|deliver|facilitate|mentor|publish|license|sell|export|transfer)\b/i;
 
-    try {
-      const response = await fetch("/api/integrate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          content: fullText,
-          sourceType: "marketplace",
-          sourceName: `Marketplace ${mode === "sell" ? "Listings" : "Opportunities"}`,
-        }),
-      });
+    let result: Array<{ title: string; description: string; price: string }>;
 
-      if (!response.ok || !response.body) { setLoading(false); loadingRef.current = false; return; }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let fullText2 = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const parts = buffer.split("\n\n");
-        buffer = parts.pop() ?? "";
-        for (const part of parts) {
-          if (!part.startsWith("data: ")) continue;
-          try {
-            const data = JSON.parse(part.slice(6));
-            if (data.chunk) fullText2 += data.chunk;
-            if (data.done) {
-              setIntegrationText(`marketplace-${mode}`, fullText2.trim() ? `Marketplace ${mode}: ${fullText2.slice(0, 500)}` : "");
-              const fallback = [
-                { title: `${mode === "sell" ? "Offer" : "Seek"} based on your content`, description: fullText2.slice(0, 120), price: "Contact for pricing" },
-              ];
-              setSuggestions(fallback);
-            }
-          } catch {}
-        }
+    if (mode === "buy") {
+      const acquisitionCards = insightCards.filter((c) => acquireKeywords.test(c.action)).slice(0, 4);
+      if (acquisitionCards.length > 0) {
+        result = acquisitionCards.map((card) => ({
+          title: card.action.split(/[.;]/)[0].trim().slice(0, 70),
+          description: `${card.lens}: ${card.finding.slice(0, 120)}`,
+          price: "Research required",
+        }));
+      } else {
+        result = insightCards.slice(0, 3).map((card) => ({
+          title: `Capacity: ${card.title.slice(0, 50)}`,
+          description: `Gap identified: ${card.tension.slice(0, 120)}`,
+          price: "TBD",
+        }));
       }
-
-      void systemPrompt; void userPrompt;
-    } catch (e) {
-      console.error(e);
-    } finally {
-      loadingRef.current = false;
-      setLoading(false);
+    } else {
+      const offerCards = insightCards.filter((c) => offerKeywords.test(c.action)).slice(0, 4);
+      if (offerCards.length > 0) {
+        result = offerCards.map((card) => ({
+          title: card.action.split(/[.;]/)[0].trim().slice(0, 70),
+          description: `${card.lens}: ${card.finding.slice(0, 120)}`,
+          price: "Contact for pricing",
+        }));
+      } else {
+        result = insightCards.slice(0, 3).map((card) => ({
+          title: `Offering: ${card.title.slice(0, 50)}`,
+          description: `${card.lens}: ${card.action.slice(0, 120)}`,
+          price: "Contact for pricing",
+        }));
+      }
     }
-  }, [fullText, activeFrameworkIds, mode, setIntegrationText]);
 
-  return { generate, loading, suggestions, debounceRef };
+    setSuggestions(result);
+    if (result.length) {
+      const text = result.map((s) => `${s.title}: ${s.description}`).join("\n");
+      setIntegrationText(`marketplace-${mode}`, `Marketplace ${mode}:\n${text}`);
+    }
+
+    void ecosystemScores;
+    void designSignal;
+  }, [mode, insightCards, ecosystemScores, designSignal, setIntegrationText]);
+
+  return { generate, loading: false, suggestions, debounceRef };
 }
 
 // ── Listing form ────────────────────────────────────────────────────────────────
@@ -122,8 +101,10 @@ function ListingForm({ mode, onAdd }: { mode: "buy" | "sell"; onAdd: (l: Omit<Li
   return (
     <div className="mb-3">
       {!open ? (
-        <button onClick={() => setOpen(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors">
+        <button
+          onClick={() => setOpen(true)}
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors"
+        >
           <Plus size={11} />
           {mode === "sell" ? "Create Listing" : "Add Request"}
         </button>
@@ -179,7 +160,115 @@ function ListingCard({ listing, onRemove }: { listing: Listing; onRemove: () => 
   );
 }
 
-// ── Negotiate Card ─────────────────────────────────────────────────────────────
+// ── Buy/Sell card (always-rendered — hooks not after conditional return) ────────
+
+function BuySellCard({
+  option,
+  isExpanded,
+  onToggle,
+  onRemove,
+  autoIntegrate,
+}: {
+  option: MarketplaceOption;
+  isExpanded: boolean;
+  onToggle: () => void;
+  onRemove: () => void;
+  autoIntegrate: boolean;
+}) {
+  const mode = option.id as "buy" | "sell";
+  const { fullText, insightCards } = useWorkspace();
+  const { generate, suggestions, debounceRef } = useMarketplaceSuggest(mode);
+  const [listings, setListings] = useState<Listing[]>([]);
+
+  useEffect(() => {
+    if (!autoIntegrate || !insightCards.length) return;
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(generate, 800);
+    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+  }, [autoIntegrate, insightCards]);
+
+  const addListing = (l: Omit<Listing, "id" | "mode">) => {
+    setListings((prev) => [...prev, { ...l, id: crypto.randomUUID(), mode }]);
+  };
+
+  const removeListing = (id: string) => setListings((prev) => prev.filter((l) => l.id !== id));
+
+  const Icon = mode === "sell" ? ShoppingBag : Tag;
+  const hasContent = !!fullText.trim() || !!insightCards.length;
+
+  return (
+    <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
+      <div className="flex items-center px-3 py-2">
+        <button onClick={onToggle} className="flex items-center gap-1.5 flex-1 text-left">
+          {isExpanded
+            ? <ChevronDown size={13} className="text-gray-400 shrink-0" />
+            : <ChevronRight size={13} className="text-gray-400 shrink-0" />}
+          <Icon size={11} className="text-gray-400 shrink-0" />
+          <span className="text-xs font-semibold text-gray-800">{option.label}</span>
+          {listings.length > 0 && (
+            <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-[#8dc63f] text-black rounded-full leading-none">
+              {listings.length}
+            </span>
+          )}
+          {autoIntegrate && (
+            <span className="ml-1.5 flex items-center gap-0.5 px-1.5 py-0.5 text-[9px] font-medium bg-[#f0f8e8] text-[#4a8a10] rounded-full leading-none">
+              <Zap size={8} />Live
+            </span>
+          )}
+        </button>
+        <button onClick={onRemove} className="ml-2 text-gray-300 hover:text-gray-500 transition-colors shrink-0">
+          <X size={12} />
+        </button>
+      </div>
+
+      {isExpanded && (
+        <div className="border-t border-gray-100 px-3 pb-3 pt-2">
+          {!hasContent && (
+            <p className="text-[11px] text-gray-400 italic mb-3 leading-relaxed">{option.description}</p>
+          )}
+
+          {hasContent && (
+            <button
+              onClick={generate}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors mb-3 bg-[#8dc63f] hover:bg-[#7ab535] text-black"
+            >
+              <Sparkles size={11} />
+              Suggest from workspace
+            </button>
+          )}
+
+          {suggestions.length > 0 && (
+            <div className="mb-3">
+              <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                {suggestions.length} Suggestion{suggestions.length !== 1 ? "s" : ""} from your insights
+              </p>
+              {suggestions.map((s, i) => (
+                <div key={i} className="border border-gray-100 rounded-md px-2.5 py-2 mb-1.5 bg-gray-50">
+                  <p className="text-[11px] font-semibold text-gray-800 leading-snug">{s.title}</p>
+                  <p className="text-[10px] text-gray-500 mt-0.5 leading-snug">{s.description}</p>
+                  <p className="text-[9px] text-[#4a8a10] font-medium mt-1">{s.price}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <ListingForm mode={mode} onAdd={addListing} />
+
+          {listings.length > 0 && (
+            <div>
+              <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                {listings.length} {mode === "sell" ? "Listing" : "Request"}{listings.length !== 1 ? "s" : ""}
+              </p>
+              {listings.map((l) => <ListingCard key={l.id} listing={l} onRemove={() => removeListing(l.id)} />)}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Negotiate card ─────────────────────────────────────────────────────────────
 
 type DealStatus = "open" | "countering" | "closing" | "won" | "lost";
 
@@ -212,6 +301,7 @@ function NegotiateCard({
   onToggle: () => void;
   onRemove: () => void;
 }) {
+  const { setIntegrationText } = useWorkspace();
   const [deals, setDeals] = useState<Deal[]>([]);
   const [formOpen, setFormOpen] = useState(false);
   const [expandedDeal, setExpandedDeal] = useState<string | null>(null);
@@ -225,11 +315,28 @@ function NegotiateCard({
   };
 
   const setStatus = (id: string, status: DealStatus) => {
-    setDeals((prev) => prev.map((d) => d.id === id ? { ...d, status } : d));
+    setDeals((prev) => {
+      const next = prev.map((d) => d.id === id ? { ...d, status } : d);
+      // Push won deals to marketplace-won → Inventory pipeline
+      const wonItems = next
+        .filter((d) => d.status === "won")
+        .map((d) => `${d.item} [product] — ${d.currency} ${d.myOffer || d.theirCounter || "Price TBD"}`)
+        .join("\n");
+      setIntegrationText("marketplace-won", wonItems ? `Won Deals:\n${wonItems}` : "");
+      return next;
+    });
   };
 
   const removeDeal = (id: string) => {
-    setDeals((prev) => prev.filter((d) => d.id !== id));
+    setDeals((prev) => {
+      const next = prev.filter((d) => d.id !== id);
+      const wonItems = next
+        .filter((d) => d.status === "won")
+        .map((d) => `${d.item} [product] — ${d.currency} ${d.myOffer || d.theirCounter || "Price TBD"}`)
+        .join("\n");
+      setIntegrationText("marketplace-won", wonItems ? `Won Deals:\n${wonItems}` : "");
+      return next;
+    });
     if (expandedDeal === id) setExpandedDeal(null);
   };
 
@@ -261,14 +368,12 @@ function NegotiateCard({
             <p className="text-[11px] text-gray-400 italic mb-3 leading-relaxed">{option.description}</p>
           )}
 
-          {/* Deal list */}
           <div className="space-y-2 mb-2">
             {deals.map((deal) => {
               const statusMeta = DEAL_STATUSES.find((s) => s.id === deal.status)!;
               const open = expandedDeal === deal.id;
               return (
                 <div key={deal.id} className="border border-gray-200 rounded-lg overflow-hidden">
-                  {/* Deal header */}
                   <div className="flex items-center gap-2 px-2.5 py-2">
                     <button onClick={() => setExpandedDeal(open ? null : deal.id)} className="flex items-center gap-1 flex-1 text-left min-w-0">
                       {open
@@ -284,10 +389,8 @@ function NegotiateCard({
                     </button>
                   </div>
 
-                  {/* Deal body */}
                   {open && (
                     <div className="border-t border-gray-100 px-2.5 pb-2.5 pt-2 space-y-2.5">
-                      {/* Offer vs Counter */}
                       <div className="grid grid-cols-2 gap-2">
                         <div className="rounded-md p-2" style={{ backgroundColor: "#eef2ff" }}>
                           <p className="text-[8px] font-bold uppercase tracking-wider mb-0.5" style={{ color: "#6366f1" }}>My Offer</p>
@@ -298,13 +401,9 @@ function NegotiateCard({
                           <p className="text-[11px] font-semibold text-gray-800">{deal.currency} {deal.theirCounter || "—"}</p>
                         </div>
                       </div>
-
-                      {/* Notes */}
                       {deal.notes && (
                         <p className="text-[10px] text-gray-500 leading-snug italic">"{deal.notes}"</p>
                       )}
-
-                      {/* Status buttons */}
                       <div>
                         <p className="text-[8px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Move to</p>
                         <div className="flex flex-wrap gap-1">
@@ -324,7 +423,6 @@ function NegotiateCard({
             })}
           </div>
 
-          {/* Add deal form */}
           {formOpen ? (
             <div className="border border-gray-200 rounded-lg p-3 space-y-2 bg-gray-50">
               <input value={draft.item} onChange={(e) => setDraft((d) => ({ ...d, item: e.target.value }))}
@@ -373,7 +471,7 @@ function NegotiateCard({
   );
 }
 
-// ── Marketplace Accordion Card ─────────────────────────────────────────────────
+// ── Marketplace accordion card ─────────────────────────────────────────────────
 
 export function MarketplaceAccordionCard({
   option,
@@ -391,80 +489,5 @@ export function MarketplaceAccordionCard({
   if (option.id === "negotiate") {
     return <NegotiateCard option={option} isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove} />;
   }
-
-  const mode = option.id as "buy" | "sell";
-  const { fullText } = useWorkspace();
-  const { generate, loading, debounceRef } = useMarketplaceSuggest(mode);
-  const [listings, setListings] = useState<Listing[]>([]);
-
-  useEffect(() => {
-    if (!autoIntegrate || !fullText.trim()) return;
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(generate, 2000);
-    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [autoIntegrate, fullText]);
-
-  const addListing = (l: Omit<Listing, "id" | "mode">) => {
-    setListings((prev) => [...prev, { ...l, id: crypto.randomUUID(), mode }]);
-  };
-
-  const removeListing = (id: string) => setListings((prev) => prev.filter((l) => l.id !== id));
-
-  const Icon = mode === "sell" ? ShoppingBag : Tag;
-
-  return (
-    <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
-      <div className="flex items-center px-3 py-2">
-        <button onClick={onToggle} className="flex items-center gap-1.5 flex-1 text-left">
-          {isExpanded
-            ? <ChevronDown size={13} className="text-gray-400 shrink-0" />
-            : <ChevronRight size={13} className="text-gray-400 shrink-0" />}
-          <Icon size={11} className="text-gray-400 shrink-0" />
-          <span className="text-xs font-semibold text-gray-800">{option.label}</span>
-          {listings.length > 0 && (
-            <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-[#8dc63f] text-black rounded-full leading-none">
-              {listings.length}
-            </span>
-          )}
-          {autoIntegrate && (
-            <span className="ml-1.5 flex items-center gap-0.5 px-1.5 py-0.5 text-[9px] font-medium bg-[#f0f8e8] text-[#4a8a10] rounded-full leading-none">
-              <Zap size={8} />Live
-            </span>
-          )}
-        </button>
-        <button onClick={onRemove} className="ml-2 text-gray-300 hover:text-gray-500 transition-colors shrink-0">
-          <X size={12} />
-        </button>
-      </div>
-
-      {isExpanded && (
-        <div className="border-t border-gray-100 px-3 pb-3 pt-2">
-          {!fullText.trim() && (
-            <p className="text-[11px] text-gray-400 italic mb-3 leading-relaxed">{option.description}</p>
-          )}
-
-          {fullText.trim() && (
-            <button onClick={generate} disabled={loading}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors mb-3 ${
-                !loading ? "bg-[#8dc63f] hover:bg-[#7ab535] text-black" : "bg-gray-100 text-gray-400 cursor-not-allowed"
-              }`}>
-              {loading ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
-              {loading ? "Finding…" : `Suggest from workspace`}
-            </button>
-          )}
-
-          <ListingForm mode={mode} onAdd={addListing} />
-
-          {listings.length > 0 && (
-            <div>
-              <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
-                {listings.length} {mode === "sell" ? "Listing" : "Request"}{listings.length !== 1 ? "s" : ""}
-              </p>
-              {listings.map((l) => <ListingCard key={l.id} listing={l} onRemove={() => removeListing(l.id)} />)}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
+  return <BuySellCard option={option} isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove} autoIntegrate={autoIntegrate} />;
 }

@@ -194,7 +194,7 @@ function FileCard({
         <div className="shrink-0 flex items-center gap-1.5">
           {file.status === "processing" && <Loader2 size={11} className="animate-spin text-gray-400" />}
           {file.status === "ready" && <CheckCircle2 size={11} className="text-[#8dc63f]" />}
-          {file.status === "info" && <Info size={11} className="text-blue-400" title="Metadata registered" />}
+          {file.status === "info" && <Info size={11} className="text-blue-400" aria-label="Metadata registered" />}
 
           {isReady && (
             <button
