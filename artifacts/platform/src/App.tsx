@@ -3,7 +3,7 @@ import {
   User, BarChart2, Puzzle, Lightbulb, GitMerge,
   Globe, Star, Pen, ShoppingBag, Package,
   RefreshCw, MapPin, Search, FileText, Save,
-  ChevronDown, ChevronRight, X, GripVertical, Zap, ArrowRight,
+  ChevronDown, ChevronRight, X, GripVertical, Zap,
 } from "lucide-react";
 import { FrameworkAccordionCard, FRAMEWORK_REGIONS } from "./FrameworkPanel";
 import { BrainstormAccordionCard, BRAINSTORM_CATEGORIES } from "./BrainstormPanel";
@@ -233,120 +233,6 @@ function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove,
   );
 }
 
-// ── Panel pipeline strip ───────────────────────────────────────────────────────
-
-function PanelPipelineStrip({ panelType }: { panelType: "brainstorm" | "integrations" | "framework" | "synthesize" | "ecosystem" | null }) {
-  const { ingestedFiles, notes, integrationTexts, brainstormWordCount, integrationWordCount, activeFrameworkIds, fullText } = useWorkspace();
-
-  if (!panelType) return null;
-
-  const readyFiles = ingestedFiles.filter((f) => f.status === "ready").length;
-  const hasNotes = notes.trim().length > 0;
-  const liveSources = Object.values(integrationTexts).filter((t) => t.trim()).length;
-  const totalWords = brainstormWordCount + integrationWordCount;
-  const fwCount = activeFrameworkIds.length;
-
-  const dot = (active: boolean) => (
-    <span className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${active ? "bg-[#8dc63f]" : "bg-gray-200"}`} />
-  );
-
-  if (panelType === "brainstorm") {
-    const active = brainstormWordCount > 0;
-    return (
-      <div className={`flex items-center gap-2 px-3 py-1.5 border-b text-[10px] ${active ? "bg-[#f8fdf0] border-[#d4edaa]" : "bg-gray-50 border-gray-100"}`}>
-        {dot(active)}
-        <span className={active ? "text-[#4a8a10] font-medium" : "text-gray-400"}>
-          {active
-            ? `${readyFiles} file${readyFiles !== 1 ? "s" : ""}${hasNotes ? " + notes" : ""} · ${brainstormWordCount}w → Framework`
-            : "No content yet — add files or notes"}
-        </span>
-        {active && <ArrowRight size={9} className="text-[#8dc63f] ml-auto shrink-0" />}
-      </div>
-    );
-  }
-
-  if (panelType === "integrations") {
-    const active = integrationWordCount > 0;
-    return (
-      <div className={`flex items-center gap-2 px-3 py-1.5 border-b text-[10px] ${active ? "bg-[#f8fdf0] border-[#d4edaa]" : "bg-gray-50 border-gray-100"}`}>
-        {dot(active)}
-        <span className={active ? "text-[#4a8a10] font-medium" : "text-gray-400"}>
-          {active
-            ? `${liveSources} source${liveSources !== 1 ? "s" : ""} active · ${integrationWordCount}w → Framework`
-            : "No live data yet — paste content into a source"}
-        </span>
-        {active && <ArrowRight size={9} className="text-[#8dc63f] ml-auto shrink-0" />}
-      </div>
-    );
-  }
-
-  if (panelType === "ecosystem") {
-    const ecoSources = Object.entries(integrationTexts).filter(([k, t]) => k.endsWith("-intel") && t.trim()).length;
-    const ecoWords = Object.entries(integrationTexts).filter(([k]) => k.endsWith("-intel")).reduce((acc, [, t]) => acc + (t.trim() ? t.trim().split(/\s+/).length : 0), 0);
-    const active = ecoWords > 0;
-    return (
-      <div className={`flex items-center gap-2 px-3 py-1.5 border-b text-[10px] ${active ? "bg-[#f8fdf0] border-[#d4edaa]" : "bg-gray-50 border-gray-100"}`}>
-        {dot(active)}
-        <span className={active ? "text-[#4a8a10] font-medium" : "text-gray-400"}>
-          {active
-            ? `${ecoSources} intelligence stream${ecoSources !== 1 ? "s" : ""} · ${ecoWords}w → Framework`
-            : "No intelligence tagged yet"}
-        </span>
-        {active && <ArrowRight size={9} className="text-[#8dc63f] ml-auto shrink-0" />}
-      </div>
-    );
-  }
-
-  if (panelType === "framework") {
-    const hasInput = totalWords > 0;
-    const hasLenses = fwCount > 0;
-    return (
-      <div className={`border-b text-[10px] ${hasInput ? "bg-[#f8fdf0] border-[#d4edaa]" : "bg-gray-50 border-gray-100"}`}>
-        <div className="flex items-center gap-3 px-3 py-1.5">
-          <div className="flex items-center gap-1.5">
-            {dot(brainstormWordCount > 0)}
-            <span className={brainstormWordCount > 0 ? "text-[#4a8a10]" : "text-gray-400"}>
-              Brainstorm {brainstormWordCount > 0 ? `${brainstormWordCount}w` : "empty"}
-            </span>
-          </div>
-          <span className="text-gray-300">·</span>
-          <div className="flex items-center gap-1.5">
-            {dot(integrationWordCount > 0)}
-            <span className={integrationWordCount > 0 ? "text-[#4a8a10]" : "text-gray-400"}>
-              Live {integrationWordCount > 0 ? `${integrationWordCount}w` : "empty"}
-            </span>
-          </div>
-          <span className="text-gray-300">·</span>
-          <div className="flex items-center gap-1.5">
-            {dot(hasLenses)}
-            <span className={hasLenses ? "text-[#4a8a10]" : "text-gray-400"}>
-              {hasLenses ? `${fwCount} lens${fwCount !== 1 ? "es" : ""}` : "no lenses"}
-            </span>
-          </div>
-          {hasInput && <ArrowRight size={9} className="text-[#8dc63f] ml-auto shrink-0" />}
-        </div>
-      </div>
-    );
-  }
-
-  if (panelType === "synthesize") {
-    const active = fullText.trim().length > 0;
-    const inputWords = fullText.trim() ? fullText.trim().split(/\s+/).length : 0;
-    return (
-      <div className={`flex items-center gap-2 px-3 py-1.5 border-b text-[10px] ${active ? "bg-[#f8fdf0] border-[#d4edaa]" : "bg-gray-50 border-gray-100"}`}>
-        {dot(active)}
-        <span className={active ? "text-[#4a8a10] font-medium" : "text-gray-400"}>
-          {active
-            ? `${inputWords}w input · ${fwCount > 0 ? `${fwCount} lens${fwCount !== 1 ? "es" : ""}` : "default lens"} ready`
-            : "Waiting for content from Brainstorm or Integrations"}
-        </span>
-      </div>
-    );
-  }
-
-  return null;
-}
-
 // ── Window ────────────────────────────────────────────────────────────────────
 
 function ToolWindow({
@@ -370,14 +256,6 @@ function ToolWindow({
   const isIntegrations = "customCard" in tool && tool.customCard === "integrations";
   const isEcosystem = "customCard" in tool && tool.customCard === "ecosystem";
   const isSynthesize = tool.name === "Synthesize";
-
-  const stripType: "brainstorm" | "integrations" | "framework" | "synthesize" | "ecosystem" | null =
-    isBrainstorm ? "brainstorm"
-    : isIntegrations ? "integrations"
-    : isFramework ? "framework"
-    : isSynthesize ? "synthesize"
-    : isEcosystem ? "ecosystem"
-    : null;
 
   return (
     <div className="flex flex-col h-full">
@@ -415,9 +293,6 @@ function ToolWindow({
           )}
         </div>
       </div>
-
-      {/* Pipeline strip — always visible, updates live */}
-      <PanelPipelineStrip panelType={stripType} />
 
       {/* Window body */}
       <div className="flex-1 overflow-y-auto bg-white">
