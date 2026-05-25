@@ -62,7 +62,7 @@ const TOOLS = [
   },
   {
     name: "Design", icon: Pen, customCard: "design",
-    description: "Visual design direction derived from your workspace content and cultural frameworks.",
+    description: "Personal design recommendations derived from your workspace content and cultural frameworks.",
     options: DESIGN_OPTIONS.map((o) => ({ id: o.id, label: o.label, action: "", content: o.description })),
   },
   {
@@ -296,10 +296,10 @@ function ToolWindow({
         ) : isDesign ? (
           <div className="p-3">
             <DesignPanelContainer
-              options={activeOptions.map((o) => DESIGN_OPTIONS.find((d) => d.id === o.id)!).filter(Boolean)}
               expandedCards={panel.expandedCards}
               onToggle={onToggleCard}
               onRemove={onRemoveCard}
+              autoIntegrate={panel.autoIntegrate}
             />
           </div>
         ) : (

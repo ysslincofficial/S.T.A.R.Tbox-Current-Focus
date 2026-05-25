@@ -20,18 +20,12 @@ export interface InsightCard {
   tension: string;
 }
 
-export interface DesignPalette {
-  name: string;
-  hex: string;
-  usage: string;
-}
-
-export interface DesignDirection {
-  wireframes: { layout: string; hierarchy: string; grid: string; principles: string[] };
-  styleGuide: { palette: DesignPalette[]; typography: string; tone: string; motifs: string };
-  components: { philosophy: string; patterns: string[]; principles: string[] };
-  prototypes: { interactions: string; flow: string; principles: string[] };
-  userFlows: { journey: string; touchpoints: string[]; principles: string[] };
+export interface PersonalStyleCard {
+  id: string;
+  dimension: string;
+  recommendation: string;
+  rationale: string;
+  signals: string[];
 }
 
 interface WorkspaceContextValue {
@@ -51,9 +45,9 @@ interface WorkspaceContextValue {
   // Synthesis output
   insightCards: InsightCard[];
   setInsightCards: (cards: InsightCard[]) => void;
-  // Design direction
-  designDirection: DesignDirection | null;
-  setDesignDirection: (d: DesignDirection | null) => void;
+  // Design intelligence
+  personalStyleCards: PersonalStyleCard[];
+  setPersonalStyleCards: (cards: PersonalStyleCard[]) => void;
   // Derived
   brainstormText: string;
   fullText: string;
@@ -74,8 +68,8 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   setActiveFrameworkIds: () => {},
   insightCards: [],
   setInsightCards: () => {},
-  designDirection: null,
-  setDesignDirection: () => {},
+  personalStyleCards: [],
+  setPersonalStyleCards: () => {},
   brainstormText: "",
   fullText: "",
   brainstormWordCount: 0,
@@ -88,7 +82,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [integrationTexts, setIntegrationTextsState] = useState<Record<string, string>>({});
   const [activeFrameworkIds, setActiveFrameworkIds] = useState<string[]>([]);
   const [insightCards, setInsightCardsState] = useState<InsightCard[]>([]);
-  const [designDirection, setDesignDirectionState] = useState<DesignDirection | null>(null);
+  const [personalStyleCards, setPersonalStyleCardsState] = useState<PersonalStyleCard[]>([]);
 
   const addFile = useCallback((file: IngestedFile) => {
     setIngestedFiles((prev) => {
@@ -120,8 +114,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setInsightCardsState(cards);
   }, []);
 
-  const setDesignDirection = useCallback((d: DesignDirection | null) => {
-    setDesignDirectionState(d);
+  const setPersonalStyleCards = useCallback((cards: PersonalStyleCard[]) => {
+    setPersonalStyleCardsState(cards);
   }, []);
 
   const fileParts = ingestedFiles
@@ -158,8 +152,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         integrationWordCount: wordCount(integrationParts),
         insightCards,
         setInsightCards,
-        designDirection,
-        setDesignDirection,
+        personalStyleCards,
+        setPersonalStyleCards,
         setActiveFrameworkIds: setActiveFrameworkIdsBulk,
       }}
     >

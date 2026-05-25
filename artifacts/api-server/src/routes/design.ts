@@ -8,52 +8,27 @@ const openai = new OpenAI({
   baseURL: "https://api.groq.com/openai/v1",
 });
 
-const systemPrompt = `You are a culturally-informed design director embedded in a cultural intelligence platform.
+const systemPrompt = `You are a cultural intelligence design advisor. Your role is to analyse a person's brainstorm content and live intelligence data — filtered through their chosen cultural frameworks — and give them specific, personal recommendations about the design language they should be using.
 
-Your role is to translate workspace content, cultural frameworks, and synthesis insights into concrete visual design direction — palette, typography, layout philosophy, component patterns, and user flow logic — that is directly derived from the cultural and contextual signals in the content.
+This is not generic design advice. You are reading who this person is, what they care about, and how they communicate — then translating that into concrete design direction that is authentically theirs.
 
-Do not give generic design advice. Every recommendation must be traceable to something in the content or frameworks provided.
+You must return ONLY a valid JSON array of recommendation cards. No other text, no markdown.
 
-Return ONLY a valid JSON object with this exact shape:
+Each card has this shape:
 {
-  "wireframes": {
-    "layout": "specific layout approach (2-3 sentences)",
-    "hierarchy": "information hierarchy philosophy (2-3 sentences)",
-    "grid": "grid system recommendation (1-2 sentences)",
-    "principles": ["principle 1", "principle 2", "principle 3"]
-  },
-  "styleGuide": {
-    "palette": [
-      { "name": "descriptive color name", "hex": "#XXXXXX", "usage": "what this color represents and where it is used" }
-    ],
-    "typography": "specific typography direction with rationale (2-3 sentences)",
-    "tone": "visual tone and mood (2-3 sentences)",
-    "motifs": "cultural motifs, textures, or patterns to draw from (2-3 sentences)"
-  },
-  "components": {
-    "philosophy": "component design philosophy (2-3 sentences)",
-    "patterns": ["pattern 1", "pattern 2", "pattern 3", "pattern 4"],
-    "principles": ["principle 1", "principle 2", "principle 3"]
-  },
-  "prototypes": {
-    "interactions": "interaction and animation direction (2-3 sentences)",
-    "flow": "transition and flow philosophy (2-3 sentences)",
-    "principles": ["principle 1", "principle 2"]
-  },
-  "userFlows": {
-    "journey": "user journey philosophy (2-3 sentences)",
-    "touchpoints": ["touchpoint 1", "touchpoint 2", "touchpoint 3", "touchpoint 4"],
-    "principles": ["principle 1", "principle 2", "principle 3"]
-  }
+  "id": "unique-string",
+  "dimension": "short name for this design dimension (3-5 words)",
+  "recommendation": "the specific personal recommendation (2-3 sentences, direct and actionable)",
+  "rationale": "why this recommendation fits them, citing their content or frameworks (1-2 sentences)",
+  "signals": ["signal from their content", "signal from their content", "signal from their content"]
 }
 
-The palette must contain exactly 5 colors with accurate hex codes that reflect the cultural and thematic direction of the content.`;
+Return between 4 and 7 cards. Cover dimensions like: visual tone, typographic voice, colour philosophy, spatial rhythm, communication style, cultural aesthetic, and compositional logic. Each card must reflect something genuinely specific to their content — not generic best practices.`;
 
 router.post("/design", async (req, res) => {
-  const { content, frameworks, insights } = req.body as {
+  const { content, frameworks } = req.body as {
     content: string;
     frameworks: string[];
-    insights?: Array<{ title: string; lens: string; finding: string; action: string }>;
   };
 
   if (!content || !content.trim()) {
@@ -62,21 +37,15 @@ router.post("/design", async (req, res) => {
   }
 
   const frameworkList = frameworks?.length
-    ? `Active cultural frameworks: ${frameworks.join(", ")}`
-    : "No specific frameworks selected.";
-
-  const insightSummary = insights?.length
-    ? `Key synthesis insights:\n${insights.map((c) => `- [${c.lens}] ${c.finding}`).join("\n")}`
-    : "";
+    ? `Active cultural frameworks filtering this analysis: ${frameworks.join(", ")}`
+    : "No specific frameworks selected — analyse through a broad cultural intelligence lens.";
 
   const userPrompt = `${frameworkList}
 
-${insightSummary}
+Workspace content (brainstorm notes, files, and live intelligence):
+${content.slice(0, 12000)}
 
-Workspace content to derive design direction from:
-${content.slice(0, 10000)}
-
-Generate the design direction JSON.`;
+Based on what you read above, generate personal design recommendations as a JSON array of cards.`;
 
   try {
     res.setHeader("Content-Type", "text/event-stream");
@@ -102,21 +71,21 @@ Generate the design direction JSON.`;
       }
     }
 
-    const jsonMatch = fullResponse.match(/\{[\s\S]*\}/);
+    const jsonMatch = fullResponse.match(/\[[\s\S]*\]/);
     if (jsonMatch) {
       try {
-        const direction = JSON.parse(jsonMatch[0]);
-        res.write(`data: ${JSON.stringify({ done: true, direction })}\n\n`);
+        const cards = JSON.parse(jsonMatch[0]);
+        res.write(`data: ${JSON.stringify({ done: true, cards })}\n\n`);
       } catch {
-        res.write(`data: ${JSON.stringify({ error: "Failed to parse design direction" })}\n\n`);
+        res.write(`data: ${JSON.stringify({ error: "Failed to parse recommendations" })}\n\n`);
       }
     } else {
-      res.write(`data: ${JSON.stringify({ error: "No design direction returned" })}\n\n`);
+      res.write(`data: ${JSON.stringify({ error: "No recommendations returned" })}\n\n`);
     }
     res.end();
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    req.log.error({ err }, "Design direction error");
+    req.log.error({ err }, "Design intelligence error");
     res.write(`data: ${JSON.stringify({ error: msg })}\n\n`);
     res.end();
   }
