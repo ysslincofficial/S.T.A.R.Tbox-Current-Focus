@@ -111,6 +111,13 @@ interface WorkspaceContextValue {
   fullText: string;
   brainstormWordCount: number;
   integrationWordCount: number;
+  // ── Integration connections payload ─────────────────────────────────────────
+  integrationConnectionsPayload: {
+    hyperlinks: Array<{ label: string; url: string }>;
+    apis: Array<{ label: string; keyPreview: string }>;
+    databases: Array<{ label: string; host: string; port: string; dbName: string; username: string }>;
+    totalCount: number;
+  };
   // ── Session ─────────────────────────────────────────────────────────────────
   sessionId: string | null;
   newSession: () => Promise<void>;
@@ -153,6 +160,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   fullText: "",
   brainstormWordCount: 0,
   integrationWordCount: 0,
+  integrationConnectionsPayload: { hyperlinks: [], apis: [], databases: [], totalCount: 0 },
   sessionId: null,
   newSession: async () => {},
 });
@@ -361,7 +369,52 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     ? `=== Workspace Location ===\n${location.display} (lat: ${location.lat.toFixed(4)}, lng: ${location.lng.toFixed(4)})`
     : "";
 
-  const fullText = [brainstormText, integrationParts, locationPart].filter(Boolean).join("\n\n");
+  // ── Integration connections → structured payload + text block ───────────────
+  const integrationConnectionsPayload = useMemo(() => {
+    const hyperlinks = integrationConnections
+      .filter((c) => c.type === "hyperlink")
+      .map((c) => ({ label: c.label, url: c.url ?? "" }));
+    const apis = integrationConnections
+      .filter((c) => c.type === "api")
+      .map((c) => ({ label: c.label, keyPreview: c.keyPreview ?? "" }));
+    const databases = integrationConnections
+      .filter((c) => c.type === "database")
+      .map((c) => ({
+        label: c.label,
+        host: c.host ?? "",
+        port: c.port ?? "",
+        dbName: c.dbName ?? "",
+        username: c.username ?? "",
+      }));
+    return { hyperlinks, apis, databases, totalCount: integrationConnections.length };
+  }, [integrationConnections]);
+
+  const connectionsPart = useMemo(() => {
+    const lines: string[] = [];
+    if (integrationConnectionsPayload.hyperlinks.length) {
+      lines.push("=== Connected URLs ===");
+      integrationConnectionsPayload.hyperlinks.forEach((h) =>
+        lines.push(`${h.label}: ${h.url}`)
+      );
+    }
+    if (integrationConnectionsPayload.apis.length) {
+      lines.push("=== Connected APIs ===");
+      integrationConnectionsPayload.apis.forEach((a) =>
+        lines.push(`${a.label} (API key: ${a.keyPreview})`)
+      );
+    }
+    if (integrationConnectionsPayload.databases.length) {
+      lines.push("=== Connected Databases ===");
+      integrationConnectionsPayload.databases.forEach((d) =>
+        lines.push(
+          `${d.label}: ${d.host}${d.port ? `:${d.port}` : ""}${d.dbName ? `/${d.dbName}` : ""}${d.username ? ` (user: ${d.username})` : ""}`
+        )
+      );
+    }
+    return lines.join("\n");
+  }, [integrationConnectionsPayload]);
+
+  const fullText = [brainstormText, integrationParts, connectionsPart, locationPart].filter(Boolean).join("\n\n");
   const wc = (t: string) => t.trim() ? t.trim().split(/\s+/).length : 0;
 
   return (
@@ -376,6 +429,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       brainstormText, fullText,
       brainstormWordCount: wc(brainstormText),
       integrationWordCount: wc(integrationParts),
+      integrationConnectionsPayload,
       insightCards, setInsightCards,
       personalStyleCards, setPersonalStyleCards,
       inventorySortMode, setInventorySortMode,
