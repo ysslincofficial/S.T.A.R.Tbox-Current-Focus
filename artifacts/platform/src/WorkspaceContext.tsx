@@ -9,7 +9,7 @@ export interface IngestedFile {
   content: string | null;
   dataUrl: string | null;
   blobUrl: string | null;
-  status: "processing" | "ready" | "unsupported";
+  status: "processing" | "ready" | "info";
   wordCount: number;
   charCount: number;
 }
@@ -134,32 +134,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setActiveFrameworkIds(ids);
   }, []);
 
-  const setInsightCards = useCallback((cards: InsightCard[]) => {
-    setInsightCardsState(cards);
-  }, []);
-
-  const setPersonalStyleCards = useCallback((cards: PersonalStyleCard[]) => {
-    setPersonalStyleCardsState(cards);
-  }, []);
-
-  const setInventorySortMode = useCallback((mode: InventorySortMode | null) => {
-    setInventorySortModeState(mode);
-  }, []);
-
+  const setInsightCards = useCallback((cards: InsightCard[]) => setInsightCardsState(cards), []);
+  const setPersonalStyleCards = useCallback((cards: PersonalStyleCard[]) => setPersonalStyleCardsState(cards), []);
+  const setInventorySortMode = useCallback((mode: InventorySortMode | null) => setInventorySortModeState(mode), []);
   const addToInventory = useCallback((file: IngestedFile) => {
-    setInventoryFiles((prev) => {
-      if (prev.find((f) => f.id === file.id)) return prev;
-      return [...prev, file];
-    });
+    setInventoryFiles((prev) => prev.find((f) => f.id === file.id) ? prev : [...prev, file]);
   }, []);
-
   const removeFromInventory = useCallback((id: string) => {
     setInventoryFiles((prev) => prev.filter((f) => f.id !== id));
   }, []);
-
-  const setLocation = useCallback((loc: GeoLocation | null) => {
-    setLocationState(loc);
-  }, []);
+  const setLocation = useCallback((loc: GeoLocation | null) => setLocationState(loc), []);
 
   const fileParts = ingestedFiles
     .filter((f) => f.content)
@@ -177,40 +161,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     : "";
 
   const fullText = [brainstormText, integrationParts, locationPart].filter(Boolean).join("\n\n");
-
-  const wordCount = (text: string) =>
-    text.trim() ? text.trim().split(/\s+/).length : 0;
+  const wc = (t: string) => t.trim() ? t.trim().split(/\s+/).length : 0;
 
   return (
-    <WorkspaceContext.Provider
-      value={{
-        ingestedFiles,
-        addFile,
-        removeFile,
-        notes,
-        setNotes,
-        integrationTexts,
-        setIntegrationText,
-        activeFrameworkIds,
-        toggleFrameworkFilter,
-        brainstormText,
-        fullText,
-        brainstormWordCount: wordCount(brainstormText),
-        integrationWordCount: wordCount(integrationParts),
-        insightCards,
-        setInsightCards,
-        personalStyleCards,
-        setPersonalStyleCards,
-        inventorySortMode,
-        setInventorySortMode,
-        inventoryFiles,
-        addToInventory,
-        removeFromInventory,
-        location,
-        setLocation,
-        setActiveFrameworkIds: setActiveFrameworkIdsBulk,
-      }}
-    >
+    <WorkspaceContext.Provider value={{
+      ingestedFiles, addFile, removeFile,
+      notes, setNotes,
+      integrationTexts, setIntegrationText,
+      activeFrameworkIds, toggleFrameworkFilter,
+      setActiveFrameworkIds: setActiveFrameworkIdsBulk,
+      brainstormText, fullText,
+      brainstormWordCount: wc(brainstormText),
+      integrationWordCount: wc(integrationParts),
+      insightCards, setInsightCards,
+      personalStyleCards, setPersonalStyleCards,
+      inventorySortMode, setInventorySortMode,
+      inventoryFiles, addToInventory, removeFromInventory,
+      location, setLocation,
+    }}>
       {children}
     </WorkspaceContext.Provider>
   );
@@ -220,60 +188,329 @@ export function useWorkspace() {
   return useContext(WorkspaceContext);
 }
 
-export async function extractFileContent(
-  file: File
-): Promise<{ content: string | null; dataUrl: string | null; blobUrl: string | null; status: IngestedFile["status"]; wordCount: number; charCount: number }> {
-  const textExtensions =
-    /\.(txt|csv|tsv|json|xml|yaml|yml|toml|ini|cfg|conf|md|markdown|rst|tex|html|htm|css|scss|sass|js|jsx|ts|tsx|py|rb|go|rs|java|cpp|c|h|cs|php|swift|kt|dart|sql|sh|bash|zsh|fish|ps1|bat|r|m|pl|lua|ex|exs|erl|clj|hs|elm|ml|fs|vue|svelte|graphql|proto|tf|hcl)$/i;
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
-  const isText =
-    file.type.startsWith("text/") ||
-    [
-      "application/json",
-      "application/xml",
-      "application/javascript",
-      "application/typescript",
-      "application/x-yaml",
-      "application/yaml",
-      "application/x-sh",
-      "application/x-python",
-    ].includes(file.type) ||
-    textExtensions.test(file.name);
+function fmtSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1048576).toFixed(1)} MB`;
+}
 
-  const isImage = file.type.startsWith("image/");
-  const isVideo = file.type.startsWith("video/");
-  const isAudio = file.type.startsWith("audio/");
+function readAsText(file: File): Promise<string> {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = (e) => res(e.target!.result as string);
+    r.onerror = rej;
+    r.readAsText(file);
+  });
+}
+
+function readAsDataURL(file: File): Promise<string> {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = (e) => res(e.target!.result as string);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+function readAsArrayBuffer(file: File): Promise<ArrayBuffer> {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = (e) => res(e.target!.result as ArrayBuffer);
+    r.onerror = rej;
+    r.readAsArrayBuffer(file);
+  });
+}
+
+function textResult(content: string): ExtractResult {
+  const wc = content.trim() ? content.trim().split(/\s+/).length : 0;
+  return { content, dataUrl: null, blobUrl: null, status: "ready", wordCount: wc, charCount: content.length };
+}
+
+function metaResult(file: File, extra = ""): ExtractResult {
+  const content = [
+    `File: ${file.name}`,
+    `Type: ${file.type || "unknown"}`,
+    `Size: ${fmtSize(file.size)}`,
+    extra,
+    `\nRegistered in workspace — available to all panels.`,
+  ].filter(Boolean).join("\n");
+  return { content, dataUrl: null, blobUrl: null, status: "info", wordCount: content.split(/\s+/).length, charCount: content.length };
+}
+
+function stripXml(xml: string): string {
+  return xml.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+}
+
+interface ExtractResult {
+  content: string | null;
+  dataUrl: string | null;
+  blobUrl: string | null;
+  status: IngestedFile["status"];
+  wordCount: number;
+  charCount: number;
+}
+
+// ── Main extractor ────────────────────────────────────────────────────────────
+
+export async function extractFileContent(file: File): Promise<ExtractResult> {
+  const name = file.name;
+  const nameLower = name.toLowerCase();
+  const mime = file.type || "";
+  const ext = nameLower.split(".").pop() || "";
+
+  // ── 1. Plain text & code ─────────────────────────────────────────────────
+  const TEXT_EXTS = new Set([
+    "txt","csv","tsv","json","jsonl","ndjson","geojson","xml","yaml","yml","toml","ini","cfg","conf","env",
+    "md","markdown","mdx","rst","tex","latex","html","htm","xhtml","css","scss","sass","less","styl",
+    "js","cjs","mjs","jsx","ts","tsx","mts","cts","d.ts",
+    "py","pyw","ipynb","rb","rake","gemfile","go","rs","java","kt","kts","swift","dart","cs","cpp","cc","cxx","c","h","hpp",
+    "php","lua","pl","pm","r","rmd","m","jl","ex","exs","erl","hrl","clj","cljs","hs","elm","ml","mli","fs","fsx","fsi",
+    "vue","svelte","astro","qwik","jsx","tsx",
+    "sql","psql","mysql","sqlite","graphql","gql","proto","tf","tfvars","hcl","bicep","pulumi",
+    "sh","bash","zsh","fish","ps1","psm1","psd1","bat","cmd","vbs","applescript","scpt",
+    "makefile","cmake","gradle","build","pom","sbt","cargo","lock","mod","sum",
+    "dockerfile","containerfile","vagrantfile","procfile","brewfile","rakefile",
+    "gitignore","gitattributes","gitmodules","dockerignore","npmrc","nvmrc","yarnrc",
+    "editorconfig","prettierrc","eslintrc","babelrc","browserslistrc","stylelintrc","jest","vitest",
+    "log","diff","patch","ics","vcf","pgp","asc","pem","crt","key","pub",
+    "srt","vtt","ass","ssa","sub","lrc","ttml",
+    "obj","stl","ply","gltf","off","wrl","vrml",
+    "glsl","hlsl","vert","frag","geom","comp","wgsl","metal","spirv",
+    "wasm","wat",
+    "svg","eps","ai",
+    "rtf",
+  ]);
+
+  const TEXT_MIMES = new Set([
+    "application/json","application/ld+json","application/geo+json","application/xml",
+    "application/javascript","application/typescript","application/x-yaml","application/yaml",
+    "application/x-sh","application/x-python","application/x-ruby","application/x-perl",
+    "application/x-httpd-php","application/x-lua","application/graphql","application/wasm",
+    "image/svg+xml",
+  ]);
+
+  const isText = mime.startsWith("text/") || TEXT_MIMES.has(mime) || TEXT_EXTS.has(ext);
 
   if (isText) {
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const content = e.target && e.target.result ? (e.target.result as string) : null;
-        const charCount = content ? content.length : 0;
-        const wordCount = content && content.trim() ? content.trim().split(/\s+/).length : 0;
-        resolve({ content, dataUrl: null, blobUrl: null, status: "ready", wordCount, charCount });
-      };
-      reader.onerror = () => resolve({ content: null, dataUrl: null, blobUrl: null, status: "unsupported", wordCount: 0, charCount: 0 });
-      reader.readAsText(file);
-    });
+    try {
+      const content = await readAsText(file);
+      return textResult(content);
+    } catch {
+      return metaResult(file, "Could not read text content.");
+    }
   }
 
-  if (isImage) {
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const dataUrl = e.target && e.target.result ? (e.target.result as string) : null;
-        resolve({ content: null, dataUrl, blobUrl: null, status: "ready", wordCount: 0, charCount: 0 });
-      };
-      reader.onerror = () => resolve({ content: null, dataUrl: null, blobUrl: null, status: "unsupported", wordCount: 0, charCount: 0 });
-      reader.readAsDataURL(file);
-    });
+  // ── 2. Images ────────────────────────────────────────────────────────────
+  const IMAGE_EXTS = new Set(["png","jpg","jpeg","gif","webp","bmp","tiff","tif","avif","ico","heic","heif","raw","cr2","nef","arw","dng"]);
+  if (mime.startsWith("image/") || IMAGE_EXTS.has(ext)) {
+    try {
+      const dataUrl = await readAsDataURL(file);
+      return { content: null, dataUrl, blobUrl: null, status: "ready", wordCount: 0, charCount: 0 };
+    } catch {
+      return metaResult(file, "Could not load image.");
+    }
   }
 
-  if (isVideo || isAudio) {
+  // ── 3. Video ─────────────────────────────────────────────────────────────
+  const VIDEO_EXTS = new Set(["mp4","mov","avi","webm","mkv","m4v","flv","wmv","ogv","3gp","3g2","ts","mts","m2ts","vob","divx","f4v","rm","rmvb"]);
+  if (mime.startsWith("video/") || VIDEO_EXTS.has(ext)) {
     const blobUrl = URL.createObjectURL(file);
     return { content: null, dataUrl: null, blobUrl, status: "ready", wordCount: 0, charCount: 0 };
   }
 
-  return { content: null, dataUrl: null, blobUrl: null, status: "unsupported", wordCount: 0, charCount: 0 };
+  // ── 4. Audio ─────────────────────────────────────────────────────────────
+  const AUDIO_EXTS = new Set(["mp3","wav","ogg","m4a","flac","aac","opus","wma","aiff","aif","caf","mid","midi","amr","ape","ra","ac3","dts"]);
+  if (mime.startsWith("audio/") || AUDIO_EXTS.has(ext)) {
+    const blobUrl = URL.createObjectURL(file);
+    return { content: null, dataUrl: null, blobUrl, status: "ready", wordCount: 0, charCount: 0 };
+  }
+
+  // ── 5. PDF ───────────────────────────────────────────────────────────────
+  if (mime === "application/pdf" || ext === "pdf") {
+    try {
+      const buf = await readAsArrayBuffer(file);
+      const pdfjsLib = await import("pdfjs-dist");
+      pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+        "pdfjs-dist/build/pdf.worker.min.mjs",
+        import.meta.url
+      ).href;
+      const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+      const parts: string[] = [];
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const tc = await page.getTextContent();
+        const pageText = (tc.items as Array<{ str?: string; hasEOL?: boolean }>)
+          .map((item) => (item.str || "") + (item.hasEOL ? "\n" : " "))
+          .join("");
+        if (pageText.trim()) parts.push(`--- Page ${i} ---\n${pageText.trim()}`);
+      }
+      return textResult(parts.join("\n\n") || `PDF: ${file.name}\n${pdf.numPages} pages — no extractable text (may be scanned).`);
+    } catch (e) {
+      return metaResult(file, `PDF registered — extraction note: ${String(e).slice(0, 80)}`);
+    }
+  }
+
+  // ── 6. DOCX ──────────────────────────────────────────────────────────────
+  if (mime.includes("wordprocessingml") || ext === "docx") {
+    try {
+      const buf = await readAsArrayBuffer(file);
+      const mammoth = await import("mammoth");
+      const result = await (mammoth as unknown as { extractRawText: (opts: { arrayBuffer: ArrayBuffer }) => Promise<{ value: string }> })
+        .extractRawText({ arrayBuffer: buf });
+      return textResult(result.value);
+    } catch (e) {
+      return metaResult(file, `DOCX registered — extraction note: ${String(e).slice(0, 80)}`);
+    }
+  }
+
+  // ── 7. XLSX / XLS / XLSM / ODS (spreadsheets) ────────────────────────────
+  const SHEET_EXTS = new Set(["xlsx","xls","xlsm","xlsb","ods","numbers"]);
+  if (mime.includes("spreadsheetml") || mime.includes("ms-excel") || SHEET_EXTS.has(ext)) {
+    try {
+      const buf = await readAsArrayBuffer(file);
+      const XLSX = await import("xlsx");
+      const wb = XLSX.read(buf, { type: "array" });
+      const parts: string[] = [];
+      for (const sheetName of wb.SheetNames) {
+        const ws = wb.Sheets[sheetName];
+        const csv = XLSX.utils.sheet_to_csv(ws, { blankrows: false });
+        if (csv.trim()) parts.push(`=== Sheet: ${sheetName} ===\n${csv}`);
+      }
+      return textResult(parts.join("\n\n") || `Spreadsheet: ${file.name}\nSheets: ${wb.SheetNames.join(", ")}`);
+    } catch (e) {
+      return metaResult(file, `Spreadsheet registered — extraction note: ${String(e).slice(0, 80)}`);
+    }
+  }
+
+  // ── 8. PPTX ──────────────────────────────────────────────────────────────
+  if (mime.includes("presentationml") || ext === "pptx") {
+    try {
+      const buf = await readAsArrayBuffer(file);
+      const JSZip = (await import("jszip")).default;
+      const zip = await JSZip.loadAsync(buf);
+      const slideFiles = Object.keys(zip.files)
+        .filter((f) => /^ppt\/slides\/slide\d+\.xml$/i.test(f))
+        .sort((a, b) => {
+          const na = parseInt(a.match(/\d+/)?.[0] || "0");
+          const nb = parseInt(b.match(/\d+/)?.[0] || "0");
+          return na - nb;
+        });
+      const parts: string[] = [];
+      for (let i = 0; i < slideFiles.length; i++) {
+        const xml = await zip.files[slideFiles[i]].async("text");
+        const text = stripXml(xml);
+        if (text) parts.push(`--- Slide ${i + 1} ---\n${text}`);
+      }
+      return textResult(parts.join("\n\n") || `Presentation: ${file.name}\n${slideFiles.length} slides.`);
+    } catch (e) {
+      return metaResult(file, `PPTX registered — extraction note: ${String(e).slice(0, 80)}`);
+    }
+  }
+
+  // ── 9. ODT / ODS / ODP / ODF ─────────────────────────────────────────────
+  if (["odt","odp","odg","odf","fodt","fodp"].includes(ext)) {
+    try {
+      const buf = await readAsArrayBuffer(file);
+      const JSZip = (await import("jszip")).default;
+      const zip = await JSZip.loadAsync(buf);
+      const contentFile = zip.files["content.xml"];
+      if (!contentFile) return metaResult(file, "OpenDocument file — no content.xml found.");
+      const xml = await contentFile.async("text");
+      return textResult(stripXml(xml));
+    } catch (e) {
+      return metaResult(file, `ODT registered — extraction note: ${String(e).slice(0, 80)}`);
+    }
+  }
+
+  // ── 10. EPUB ─────────────────────────────────────────────────────────────
+  if (ext === "epub") {
+    try {
+      const buf = await readAsArrayBuffer(file);
+      const JSZip = (await import("jszip")).default;
+      const zip = await JSZip.loadAsync(buf);
+      const htmlKeys = Object.keys(zip.files)
+        .filter((f) => /\.(html|htm|xhtml)$/i.test(f) && !zip.files[f].dir)
+        .sort();
+      const parts: string[] = [];
+      for (const key of htmlKeys) {
+        const html = await zip.files[key].async("text");
+        const text = stripXml(html);
+        if (text.length > 50) parts.push(text);
+      }
+      return textResult(parts.join("\n\n") || `EPUB: ${file.name}`);
+    } catch (e) {
+      return metaResult(file, `EPUB registered — extraction note: ${String(e).slice(0, 80)}`);
+    }
+  }
+
+  // ── 11. Pages / Keynote / Numbers (Apple) ─────────────────────────────────
+  if (["pages","key"].includes(ext)) {
+    try {
+      const buf = await readAsArrayBuffer(file);
+      const JSZip = (await import("jszip")).default;
+      const zip = await JSZip.loadAsync(buf);
+      const indexFile = zip.files["index.xml"] || zip.files["document.xml"];
+      if (indexFile) {
+        const xml = await indexFile.async("text");
+        return textResult(stripXml(xml));
+      }
+      return metaResult(file, "Apple iWork file registered.");
+    } catch {
+      return metaResult(file, "Apple iWork file registered.");
+    }
+  }
+
+  // ── 12. ZIP / Archives — list contents ───────────────────────────────────
+  const ARCHIVE_EXTS = new Set(["zip","jar","apk","ipa","crx","xpi","war","ear"]);
+  if (mime.includes("zip") || mime.includes("java-archive") || ARCHIVE_EXTS.has(ext)) {
+    try {
+      const buf = await readAsArrayBuffer(file);
+      const JSZip = (await import("jszip")).default;
+      const zip = await JSZip.loadAsync(buf);
+      const files = Object.keys(zip.files).filter((f) => !zip.files[f].dir).sort();
+      const content = `Archive: ${file.name}\n${files.length} files\n\n${files.map((f) => `  ${f}`).join("\n")}`;
+      return textResult(content);
+    } catch {
+      return metaResult(file, "Archive file registered.");
+    }
+  }
+
+  // ── 13. 3D files ─────────────────────────────────────────────────────────
+  // OBJ, STL, GLTF (JSON) are caught above as text. Binary 3D:
+  const THREED_BINARY = new Set(["glb","fbx","blend","3ds","dae","max","c4d","ma","mb","abc","usd","usda","usdc","usdz","x3d","ifc","step","stp","iges","igs","3mf","amf"]);
+  if (THREED_BINARY.has(ext)) {
+    return metaResult(file, `3D asset (${ext.toUpperCase()}) — geometry and material data registered.`);
+  }
+
+  // ── 14. Fonts ────────────────────────────────────────────────────────────
+  if (["ttf","otf","woff","woff2","eot","pfb","pfm"].includes(ext)) {
+    const blobUrl = URL.createObjectURL(file);
+    const content = `Font: ${file.name}\nFormat: ${ext.toUpperCase()}\nSize: ${fmtSize(file.size)}\n\nFont asset registered in workspace.`;
+    return { content, dataUrl: null, blobUrl, status: "info", wordCount: content.split(/\s+/).length, charCount: content.length };
+  }
+
+  // ── 15. Design / vector / CAD ────────────────────────────────────────────
+  if (["psd","psb","ai","indd","fig","sketch","xd","afdesign","afpub","afphoto","cdr","dwg","dxf","skp","rhino","3dm"].includes(ext)) {
+    return metaResult(file, `Design file (${ext.toUpperCase()}) — registered in workspace.`);
+  }
+
+  // ── 16. Data / scientific ─────────────────────────────────────────────────
+  if (["hdf5","h5","nc","netcdf","mat","sav","dta","rdata","rds","parquet","avro","orc","arrow","feather","pkl","pickle","npy","npz"].includes(ext)) {
+    return metaResult(file, `Scientific/data file (${ext.toUpperCase()}) — registered in workspace.`);
+  }
+
+  // ── 17. Database files ────────────────────────────────────────────────────
+  if (["db","sqlite","sqlite3","mdb","accdb","dbf","frm","myd","ibd"].includes(ext)) {
+    return metaResult(file, `Database file (${ext.toUpperCase()}) — registered in workspace.`);
+  }
+
+  // ── 18. Executable / system ───────────────────────────────────────────────
+  if (["exe","dll","so","dylib","app","dmg","pkg","msi","deb","rpm","snap","flatpak","appimage"].includes(ext)) {
+    return metaResult(file, `Executable/system file (${ext.toUpperCase()}) — registered in workspace.`);
+  }
+
+  // ── 19. Everything else — always registered, never a warning ─────────────
+  return metaResult(file);
 }
