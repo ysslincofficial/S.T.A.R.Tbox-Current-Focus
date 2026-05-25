@@ -4,16 +4,8 @@ import {
   Sparkles, Loader2, AlertCircle, RefreshCw, Zap,
 } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
+import type { InsightCard } from "./WorkspaceContext";
 import { FRAMEWORK_REGIONS } from "./FrameworkPanel";
-
-interface InsightCard {
-  id: string;
-  title: string;
-  lens: string;
-  finding: string;
-  action: string;
-  tension: string;
-}
 
 function getLabelForId(id: string): string {
   for (const region of FRAMEWORK_REGIONS) {
@@ -72,7 +64,7 @@ export function GenerateCard({
   onRemove: () => void;
   autoIntegrate: boolean;
 }) {
-  const { fullText, activeFrameworkIds } = useWorkspace();
+  const { fullText, activeFrameworkIds, setInsightCards } = useWorkspace();
   const [cards, setCards] = useState<InsightCard[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,12 +77,15 @@ export function GenerateCard({
     loadingRef.current = true;
     setLoading(true);
     setCards([]);
+    setInsightCards([]);
     setError(null);
     setStreamText("");
 
     const frameworks = activeFrameworkIds.length > 0
       ? activeFrameworkIds.slice(0, 6).map(getLabelForId)
       : ["Systems Thinking"];
+
+    const accumulated: InsightCard[] = [];
 
     try {
       for (const fw of frameworks) {
@@ -121,7 +116,10 @@ export function GenerateCard({
               const data = JSON.parse(part.slice(6));
               if (data.chunk) setStreamText((t) => t + data.chunk);
               if (data.done && data.cards?.length) {
-                setCards((prev) => [...prev, ...data.cards]);
+                const newCards = data.cards as InsightCard[];
+                accumulated.push(...newCards);
+                setCards((prev) => [...prev, ...newCards]);
+                setInsightCards([...accumulated]);
                 setStreamText("");
               }
               if (data.error) setError(data.error);
@@ -136,9 +134,8 @@ export function GenerateCard({
       setLoading(false);
       setStreamText("");
     }
-  }, [fullText, activeFrameworkIds]);
+  }, [fullText, activeFrameworkIds, setInsightCards]);
 
-  // Auto-trigger only when Auto Integrate is ON
   useEffect(() => {
     if (!autoIntegrate || !fullText.trim()) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);

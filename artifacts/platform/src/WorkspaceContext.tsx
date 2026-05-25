@@ -11,6 +11,15 @@ export interface IngestedFile {
   status: "processing" | "ready" | "unsupported";
 }
 
+export interface InsightCard {
+  id: string;
+  title: string;
+  lens: string;
+  finding: string;
+  action: string;
+  tension: string;
+}
+
 interface WorkspaceContextValue {
   // Brainstorm — static
   ingestedFiles: IngestedFile[];
@@ -25,6 +34,9 @@ interface WorkspaceContextValue {
   activeFrameworkIds: string[];
   toggleFrameworkFilter: (id: string) => void;
   setActiveFrameworkIds: (ids: string[]) => void;
+  // Synthesis output — shared across panels
+  insightCards: InsightCard[];
+  setInsightCards: (cards: InsightCard[]) => void;
   // Derived — full context that flows to Synthesize
   brainstormText: string;
   fullText: string;
@@ -43,6 +55,8 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   activeFrameworkIds: [],
   toggleFrameworkFilter: () => {},
   setActiveFrameworkIds: () => {},
+  insightCards: [],
+  setInsightCards: () => {},
   brainstormText: "",
   fullText: "",
   brainstormWordCount: 0,
@@ -54,6 +68,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [notes, setNotes] = useState<string>("");
   const [integrationTexts, setIntegrationTextsState] = useState<Record<string, string>>({});
   const [activeFrameworkIds, setActiveFrameworkIds] = useState<string[]>([]);
+  const [insightCards, setInsightCardsState] = useState<InsightCard[]>([]);
 
   const addFile = useCallback((file: IngestedFile) => {
     setIngestedFiles((prev) => {
@@ -79,6 +94,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const setActiveFrameworkIdsBulk = useCallback((ids: string[]) => {
     setActiveFrameworkIds(ids);
+  }, []);
+
+  const setInsightCards = useCallback((cards: InsightCard[]) => {
+    setInsightCardsState(cards);
   }, []);
 
   // Brainstorm content
@@ -116,6 +135,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         fullText,
         brainstormWordCount: wordCount(brainstormText),
         integrationWordCount: wordCount(integrationParts),
+        insightCards,
+        setInsightCards,
         setActiveFrameworkIds: setActiveFrameworkIdsBulk,
       }}
     >
