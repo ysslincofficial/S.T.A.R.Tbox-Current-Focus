@@ -408,11 +408,19 @@ export function IntegrationAccordionCard({
           return;
         }
 
-        const { text, title, wordCount, charCount } = (await res.json()) as {
+        const {
+          text, title, wordCount, charCount,
+          images = [],
+          audio = [],
+          videos = [],
+        } = (await res.json()) as {
           text: string;
           title: string;
           wordCount: number;
           charCount: number;
+          images?: Array<{ url: string; alt?: string; filename?: string; dataUrl?: string; mimeType?: string; size?: number }>;
+          audio?: Array<{ url: string; label?: string; mimeType?: string }>;
+          videos?: Array<{ url: string; label?: string; mimeType?: string }>;
         };
 
         const result: ScrapeResult = {
@@ -428,6 +436,7 @@ export function IntegrationAccordionCard({
 
         setIntegrationText(`scraped-${conn.id}`, text.slice(0, 30000));
 
+        // Text content
         addToInventory({
           id: `integration-${conn.id}`,
           categoryId: "integration",
@@ -441,6 +450,63 @@ export function IntegrationAccordionCard({
           wordCount,
           charCount,
         });
+
+        // Images (downloaded as base64 dataUrl by the backend)
+        for (let i = 0; i < images.length; i++) {
+          const img = images[i];
+          if (!img.dataUrl) continue;
+          addToInventory({
+            id: `integration-${conn.id}-img-${i}`,
+            categoryId: "integration",
+            name: img.alt || img.filename || `Image ${i + 1} — ${title || conn.label}`,
+            mimeType: img.mimeType || "image/jpeg",
+            size: img.size || 0,
+            content: null,
+            dataUrl: img.dataUrl,
+            blobUrl: null,
+            status: "ready",
+            wordCount: 0,
+            charCount: 0,
+          });
+        }
+
+        // Audio (stored as URL reference so the browser <audio> element can stream it)
+        for (let i = 0; i < audio.length; i++) {
+          const aud = audio[i];
+          if (!aud.url) continue;
+          addToInventory({
+            id: `integration-${conn.id}-aud-${i}`,
+            categoryId: "integration",
+            name: aud.label || `Audio ${i + 1} — ${title || conn.label}`,
+            mimeType: aud.mimeType || "audio/mpeg",
+            size: 0,
+            content: null,
+            dataUrl: null,
+            blobUrl: aud.url,
+            status: "info",
+            wordCount: 0,
+            charCount: 0,
+          });
+        }
+
+        // Videos (stored as URL reference so the browser <video> element can stream it)
+        for (let i = 0; i < videos.length; i++) {
+          const vid = videos[i];
+          if (!vid.url) continue;
+          addToInventory({
+            id: `integration-${conn.id}-vid-${i}`,
+            categoryId: "integration",
+            name: vid.label || `Video ${i + 1} — ${title || conn.label}`,
+            mimeType: vid.mimeType || "video/mp4",
+            size: 0,
+            content: null,
+            dataUrl: null,
+            blobUrl: vid.url,
+            status: "info",
+            wordCount: 0,
+            charCount: 0,
+          });
+        }
       } catch (err) {
         const error = err instanceof Error ? err.message : String(err);
         setScrapeResult(conn.id, {
