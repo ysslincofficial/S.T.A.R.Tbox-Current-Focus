@@ -20,8 +20,22 @@ export interface InsightCard {
   tension: string;
 }
 
+export interface DesignPalette {
+  name: string;
+  hex: string;
+  usage: string;
+}
+
+export interface DesignDirection {
+  wireframes: { layout: string; hierarchy: string; grid: string; principles: string[] };
+  styleGuide: { palette: DesignPalette[]; typography: string; tone: string; motifs: string };
+  components: { philosophy: string; patterns: string[]; principles: string[] };
+  prototypes: { interactions: string; flow: string; principles: string[] };
+  userFlows: { journey: string; touchpoints: string[]; principles: string[] };
+}
+
 interface WorkspaceContextValue {
-  // Brainstorm — static
+  // Brainstorm
   ingestedFiles: IngestedFile[];
   addFile: (file: IngestedFile) => void;
   removeFile: (id: string) => void;
@@ -34,10 +48,13 @@ interface WorkspaceContextValue {
   activeFrameworkIds: string[];
   toggleFrameworkFilter: (id: string) => void;
   setActiveFrameworkIds: (ids: string[]) => void;
-  // Synthesis output — shared across panels
+  // Synthesis output
   insightCards: InsightCard[];
   setInsightCards: (cards: InsightCard[]) => void;
-  // Derived — full context that flows to Synthesize
+  // Design direction
+  designDirection: DesignDirection | null;
+  setDesignDirection: (d: DesignDirection | null) => void;
+  // Derived
   brainstormText: string;
   fullText: string;
   brainstormWordCount: number;
@@ -57,6 +74,8 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   setActiveFrameworkIds: () => {},
   insightCards: [],
   setInsightCards: () => {},
+  designDirection: null,
+  setDesignDirection: () => {},
   brainstormText: "",
   fullText: "",
   brainstormWordCount: 0,
@@ -69,6 +88,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [integrationTexts, setIntegrationTextsState] = useState<Record<string, string>>({});
   const [activeFrameworkIds, setActiveFrameworkIds] = useState<string[]>([]);
   const [insightCards, setInsightCardsState] = useState<InsightCard[]>([]);
+  const [designDirection, setDesignDirectionState] = useState<DesignDirection | null>(null);
 
   const addFile = useCallback((file: IngestedFile) => {
     setIngestedFiles((prev) => {
@@ -100,20 +120,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setInsightCardsState(cards);
   }, []);
 
-  // Brainstorm content
+  const setDesignDirection = useCallback((d: DesignDirection | null) => {
+    setDesignDirectionState(d);
+  }, []);
+
   const fileParts = ingestedFiles
     .filter((f) => f.content)
     .map((f) => `=== ${f.name} ===\n${f.content}`)
     .join("\n\n");
   const brainstormText = [fileParts, notes.trim()].filter(Boolean).join("\n\n");
 
-  // Integration content
   const integrationParts = Object.entries(integrationTexts)
     .filter(([, t]) => t.trim())
     .map(([id, t]) => `=== Live: ${id} ===\n${t}`)
     .join("\n\n");
 
-  // Combined — Brainstorm + Integrations → through Framework → to Synthesize
   const fullText = [brainstormText, integrationParts].filter(Boolean).join("\n\n");
 
   const wordCount = (text: string) =>
@@ -137,6 +158,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         integrationWordCount: wordCount(integrationParts),
         insightCards,
         setInsightCards,
+        designDirection,
+        setDesignDirection,
         setActiveFrameworkIds: setActiveFrameworkIdsBulk,
       }}
     >

@@ -10,6 +10,7 @@ import { BrainstormAccordionCard, BRAINSTORM_CATEGORIES } from "./BrainstormPane
 import { IntegrationAccordionCard, INTEGRATION_OPTIONS } from "./IntegrationsPanel";
 import { EcosystemAccordionCard, ECOSYSTEM_CARDS } from "./EcosystemPanel";
 import { RecommendationsAccordionCard, RECOMMENDATION_OPTIONS } from "./RecommendationsPanel";
+import { DesignPanelContainer, DESIGN_OPTIONS } from "./DesignPanel";
 import { GenerateCard } from "./SynthesizePanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 
@@ -60,15 +61,9 @@ const TOOLS = [
     options: RECOMMENDATION_OPTIONS.map((o) => ({ id: o.id, label: o.label, action: "", content: o.content })),
   },
   {
-    name: "Design", icon: Pen,
-    description: "Create wireframes, style guides, and component systems.",
-    options: [
-      { id: "wireframes",  label: "Wireframes",        action: "New Wireframe", content: "Low-fidelity layouts that define structure before visual design." },
-      { id: "style-guide", label: "Style Guide",       action: "Build Guide",   content: "Document the rules that keep your visual language consistent." },
-      { id: "components",  label: "Component Library", action: "Add Component", content: "A catalogue of reusable UI elements and patterns." },
-      { id: "prototypes",  label: "Prototypes",        action: "Prototype",     content: "Interactive mockups to test and validate ideas quickly." },
-      { id: "user-flows",  label: "User Flows",        action: "Map Flow",      content: "Map the paths users take to complete key tasks." },
-    ],
+    name: "Design", icon: Pen, customCard: "design",
+    description: "Visual design direction derived from your workspace content and cultural frameworks.",
+    options: DESIGN_OPTIONS.map((o) => ({ id: o.id, label: o.label, action: "", content: o.description })),
   },
   {
     name: "Marketplace", icon: ShoppingBag,
@@ -251,6 +246,7 @@ function ToolWindow({
   const isIntegrations = "customCard" in tool && tool.customCard === "integrations";
   const isEcosystem = "customCard" in tool && tool.customCard === "ecosystem";
   const isRecommendations = "customCard" in tool && tool.customCard === "recommendations";
+  const isDesign = "customCard" in tool && tool.customCard === "design";
   const isSynthesize = tool.name === "Synthesize";
 
   return (
@@ -296,6 +292,15 @@ function ToolWindow({
           <div className="flex flex-col items-center justify-center h-full px-6 text-center">
             <p className="text-sm font-semibold text-gray-600 mb-1">{tool.name}</p>
             <p className="text-xs text-gray-400 leading-relaxed">{tool.description}</p>
+          </div>
+        ) : isDesign ? (
+          <div className="p-3">
+            <DesignPanelContainer
+              options={activeOptions.map((o) => DESIGN_OPTIONS.find((d) => d.id === o.id)!).filter(Boolean)}
+              expandedCards={panel.expandedCards}
+              onToggle={onToggleCard}
+              onRemove={onRemoveCard}
+            />
           </div>
         ) : (
           <div className="p-3">
