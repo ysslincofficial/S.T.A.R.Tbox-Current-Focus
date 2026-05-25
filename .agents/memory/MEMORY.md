@@ -1,0 +1,2 @@
+- [Default profile + session persistence](default-profile-session.md) — no-auth default user/project seeded at startup; sessions, documents, notes persist to PostgreSQL
+- [Token budget architecture](token-budget.md) — AI token exhaustion fixes: synthesize capped 1500 tokens/3500 chars, integrate staggered 2s apart + 800 tokens/2000 chars each

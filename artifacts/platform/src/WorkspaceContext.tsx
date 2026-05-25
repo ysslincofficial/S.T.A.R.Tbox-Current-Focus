@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useMemo, ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useMemo, useEffect, useRef, ReactNode } from "react";
 
 export interface IngestedFile {
   id: string;
@@ -88,6 +88,9 @@ interface WorkspaceContextValue {
   fullText: string;
   brainstormWordCount: number;
   integrationWordCount: number;
+  // ── Session ─────────────────────────────────────────────────────────────────
+  sessionId: string | null;
+  newSession: () => Promise<void>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue>({
@@ -118,11 +121,13 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   fullText: "",
   brainstormWordCount: 0,
   integrationWordCount: 0,
+  sessionId: null,
+  newSession: async () => {},
 });
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [ingestedFiles, setIngestedFiles] = useState<IngestedFile[]>([]);
-  const [notes, setNotes] = useState<string>("");
+  const [notes, setNotesState] = useState<string>("");
   const [integrationTexts, setIntegrationTextsState] = useState<Record<string, string>>({});
   const [activeFrameworkIds, setActiveFrameworkIds] = useState<string[]>([]);
   const [insightCards, setInsightCardsState] = useState<InsightCard[]>([]);
@@ -130,6 +135,56 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [inventorySortMode, setInventorySortModeState] = useState<InventorySortMode | null>(null);
   const [inventoryFiles, setInventoryFiles] = useState<IngestedFile[]>([]);
   const [location, setLocationState] = useState<GeoLocation | null>(null);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const notesDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // ── Session init: load or create session, then restore documents + notes ───
+  useEffect(() => {
+    fetch("/api/session/current")
+      .then((r) => r.json())
+      .then(async (session: { id: string }) => {
+        setSessionId(session.id);
+
+        const [docsRes, notesRes] = await Promise.all([
+          fetch(`/api/session/${session.id}/documents`),
+          fetch(`/api/session/${session.id}/notes`),
+        ]);
+        const docs: Array<{
+          id: string; name: string; mimeType: string; size: number;
+          wordCount: number; charCount: number; content: string | null; isText: boolean;
+        }> = await docsRes.json();
+        const { content: savedNotes }: { content: string } = await notesRes.json();
+
+        if (docs.length > 0) {
+          setIngestedFiles(
+            docs.map((d) => ({
+              id: d.id,
+              categoryId: "restored",
+              name: d.name,
+              mimeType: d.mimeType,
+              size: d.size,
+              content: d.content,
+              dataUrl: null,
+              blobUrl: null,
+              status: d.isText ? ("ready" as const) : ("info" as const),
+              wordCount: d.wordCount,
+              charCount: d.charCount,
+            }))
+          );
+        }
+        if (savedNotes) setNotesState(savedNotes);
+      })
+      .catch(() => {});
+  }, []);
+
+  // ── Start a fresh session (clears current workspace) ──────────────────────
+  const newSession = useCallback(async () => {
+    const res = await fetch("/api/session/new", { method: "POST" });
+    const session: { id: string } = await res.json();
+    setSessionId(session.id);
+    setIngestedFiles([]);
+    setNotesState("");
+  }, []);
 
   const addFile = useCallback((file: IngestedFile) => {
     setIngestedFiles((prev) => {
@@ -137,10 +192,51 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (exists) return prev.map((f) => (f.id === file.id ? file : f));
       return [...prev, file];
     });
+    setSessionId((sid) => {
+      if (sid) {
+        fetch(`/api/session/${sid}/documents/${file.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: file.name,
+            mimeType: file.mimeType,
+            size: file.size,
+            wordCount: file.wordCount,
+            charCount: file.charCount,
+            content: file.content,
+            isText: file.status === "ready" && !!file.content && file.wordCount > 0,
+          }),
+        }).catch(() => {});
+      }
+      return sid;
+    });
   }, []);
 
   const removeFile = useCallback((id: string) => {
     setIngestedFiles((prev) => prev.filter((f) => f.id !== id));
+    setSessionId((sid) => {
+      if (sid) {
+        fetch(`/api/session/${sid}/documents/${id}`, { method: "DELETE" }).catch(() => {});
+      }
+      return sid;
+    });
+  }, []);
+
+  const setNotes = useCallback((value: string) => {
+    setNotesState(value);
+    if (notesDebounceRef.current) clearTimeout(notesDebounceRef.current);
+    notesDebounceRef.current = setTimeout(() => {
+      setSessionId((sid) => {
+        if (sid) {
+          fetch(`/api/session/${sid}/notes`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ content: value }),
+          }).catch(() => {});
+        }
+        return sid;
+      });
+    }, 1500);
   }, []);
 
   const setIntegrationText = useCallback((id: string, text: string) => {
@@ -226,6 +322,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       inventorySortMode, setInventorySortMode,
       inventoryFiles, addToInventory, removeFromInventory,
       location, setLocation,
+      sessionId, newSession,
     }}>
       {children}
     </WorkspaceContext.Provider>
