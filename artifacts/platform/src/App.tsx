@@ -13,6 +13,7 @@ import { RecommendationsAccordionCard, RECOMMENDATION_OPTIONS } from "./Recommen
 import { DesignPanelContainer, DESIGN_OPTIONS } from "./DesignPanel";
 import { MarketplaceAccordionCard, MARKETPLACE_OPTIONS } from "./MarketplacePanel";
 import { InventoryAccordionCard, INVENTORY_OPTIONS } from "./InventoryPanel";
+import { IdentityAccordionCard, IDENTITY_OPTIONS } from "./IdentityPanel";
 import { GenerateCard } from "./SynthesizePanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 
@@ -20,15 +21,9 @@ import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 
 const TOOLS = [
   {
-    name: "Identity", icon: User, autoFill: true,
-    description: "Your identity profile is built automatically as you work — the system reads across your panels and fills these cards for you.",
-    options: [
-      { id: "brand-voice",      label: "Brand Voice",       action: "", content: "" },
-      { id: "visual-identity",  label: "Visual Identity",   action: "", content: "" },
-      { id: "mission",          label: "Mission Statement", action: "", content: "" },
-      { id: "values",           label: "Core Values",       action: "", content: "" },
-      { id: "personas",         label: "Personas",          action: "", content: "" },
-    ],
+    name: "Identity", icon: User, customCard: "identity",
+    description: "Your complete profile — every panel, stream, insight, and item gathered in one place.",
+    options: IDENTITY_OPTIONS.map((o) => ({ id: o.id, label: o.label, action: "", content: o.description })),
   },
   {
     name: "Framework", icon: BarChart2, customCard: "framework",
@@ -237,6 +232,7 @@ function ToolWindow({
   const isEcosystem = "customCard" in tool && tool.customCard === "ecosystem";
   const isRecommendations = "customCard" in tool && tool.customCard === "recommendations";
   const isDesign = "customCard" in tool && tool.customCard === "design";
+  const isIdentity    = "customCard" in tool && tool.customCard === "identity";
   const isMarketplace = "customCard" in tool && tool.customCard === "marketplace";
   const isInventory   = "customCard" in tool && tool.customCard === "inventory";
   const isSynthesize = tool.name === "Synthesize";
@@ -299,6 +295,19 @@ function ToolWindow({
           <div className="p-3">
             <div className="px-0 pb-0">
               {activeOptions.map((opt) => {
+                if (isIdentity) {
+                  const option = IDENTITY_OPTIONS.find((o) => o.id === opt.id);
+                  if (!option) return null;
+                  return (
+                    <IdentityAccordionCard
+                      key={opt.id}
+                      option={option}
+                      isExpanded={panel.expandedCards.includes(opt.id)}
+                      onToggle={() => onToggleCard(opt.id)}
+                      onRemove={() => onRemoveCard(opt.id)}
+                    />
+                  );
+                }
                 if (isFramework) {
                   const region = FRAMEWORK_REGIONS.find((r) => r.id === opt.id);
                   if (!region) return null;
