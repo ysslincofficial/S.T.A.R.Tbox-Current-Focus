@@ -3,10 +3,12 @@ import OpenAI from "openai";
 
 const router: IRouter = Router();
 
-const openai = new OpenAI({
-  apiKey: process.env["GROQ_API_KEY"],
-  baseURL: "https://api.groq.com/openai/v1",
-});
+function getOpenAI() {
+  return new OpenAI({
+    apiKey: process.env["GROQ_API_KEY"],
+    baseURL: "https://api.groq.com/openai/v1",
+  });
+}
 
 const CARD_PROMPTS: Record<string, string> = {
   "cultural-intelligence": `You are a cultural intelligence design advisor. Analyse the workspace content through the active cultural frameworks and generate design recommendations that are rooted in the specific cultural traditions, philosophies, and knowledge systems the user has selected. Every recommendation must be traceable to a cultural framework — Ubuntu, Confucian ethics, Indigenous knowledge, Spiral Dynamics, etc. Surface how those traditions should shape the user's visual choices.`,
@@ -62,7 +64,7 @@ Generate the recommendation cards as a JSON array.`;
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
 
-    const stream = await openai.chat.completions.create({
+    const stream = await getOpenAI().chat.completions.create({
       model: "llama-3.3-70b-versatile",
       max_completion_tokens: 4096,
       messages: [

@@ -3,10 +3,12 @@ import OpenAI from "openai";
 
 const router: IRouter = Router();
 
-const openai = new OpenAI({
-  apiKey: process.env["GROQ_API_KEY"],
-  baseURL: "https://api.groq.com/openai/v1",
-});
+function getOpenAI() {
+  return new OpenAI({
+    apiKey: process.env["GROQ_API_KEY"],
+    baseURL: "https://api.groq.com/openai/v1",
+  });
+}
 
 const CULTURAL_FRAMEWORKS: Record<string, string> = {
   "Systems Thinking": "Analyse through the lens of interconnected systems, feedback loops, leverage points, and emergent behaviour. Look for non-linear relationships and unintended consequences.",
@@ -95,7 +97,7 @@ Return all insight cards as a single JSON array covering every framework above.`
   try {
     const maxTokens = Math.min(4096, frameworkList.length * 500 + 500);
 
-    const stream = await openai.chat.completions.create({
+    const stream = await getOpenAI().chat.completions.create({
       model: "llama-3.3-70b-versatile",
       max_completion_tokens: maxTokens,
       messages: [

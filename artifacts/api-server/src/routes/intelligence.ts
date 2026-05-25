@@ -13,10 +13,12 @@ import {
 
 const router: IRouter = Router();
 
-const openai = new OpenAI({
-  apiKey: process.env["GROQ_API_KEY"],
-  baseURL: "https://api.groq.com/openai/v1",
-});
+function getOpenAI() {
+  return new OpenAI({
+    apiKey: process.env["GROQ_API_KEY"],
+    baseURL: "https://api.groq.com/openai/v1",
+  });
+}
 
 // ── Gather real web data per integration type ────────────────────────────────
 
@@ -171,7 +173,7 @@ Intelligence type needed: ${typeLabel}
 
 Synthesize the retrieved data above into 4–6 actionable ${typeLabel} intelligence findings for this project. Every factual claim must be grounded in the source data above and cite the source.`;
 
-    const stream = await openai.chat.completions.create({
+    const stream = await getOpenAI().chat.completions.create({
       model: "llama-3.3-70b-versatile",
       max_completion_tokens: 900,
       messages: [
@@ -220,7 +222,7 @@ async function handleInternalType(
   res.setHeader("Connection", "keep-alive");
 
   try {
-    const stream = await openai.chat.completions.create({
+    const stream = await getOpenAI().chat.completions.create({
       model: "llama-3.3-70b-versatile",
       max_completion_tokens: 600,
       messages: [
@@ -279,7 +281,7 @@ ${content.slice(0, 5000)}
 Return JSON with suggestedIds and rationale.`;
 
   try {
-    const response = await openai.chat.completions.create({
+    const response = await getOpenAI().chat.completions.create({
       model: "llama-3.3-70b-versatile",
       max_completion_tokens: 300,
       messages: [
