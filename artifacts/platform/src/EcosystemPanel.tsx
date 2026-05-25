@@ -2,41 +2,61 @@ import { useState, useCallback, useEffect } from "react";
 import { ChevronDown, ChevronRight, X, TrendingUp, Users, Compass, Leaf, BarChart2, DollarSign, Activity } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 
-// ── Geographic ecosystem context ───────────────────────────────────────────────
+// ── Geographic ecosystem context — per-sub-domain numeric scores ──────────────
+// business:   market/validation/competition/revenue/customer  (0–4)
+// community:  sentiment + stakeholder preset
+// cultural:   values/practices/narratives/tensions            (0–3)
+// ecological: climate/biodiversity/resources/social           (0–4)
 
-const GEO_ECOSYSTEM_CONTEXT: Record<string, {
-  business: string; community: string; cultural: string; ecological: string;
-  stakeholders?: string[];
-}> = {
-  "south africa":        { business: "JSE & SMME economy · B-BBEE compliance · formal + informal market duality", community: "Ubuntu collectivism · township economy · 11 official language communities", cultural: "Nguni / Sotho / Venda / Tsonga traditions · post-apartheid identity reconstruction", ecological: "Cape Floral Kingdom · water scarcity (Day Zero) · mining land rehabilitation", stakeholders: ["leaders", "youth", "ngos", "business"] },
-  "zimbabwe":            { business: "Informal economy · diaspora remittances · agricultural base", community: "Extended family solidarity · church communities · informal trade networks", cultural: "Shona & Ndebele traditions · oral storytelling · Chimurenga heritage", ecological: "Hwange coal / wildlife tension · Zambezi basin · tobacco soil depletion", stakeholders: ["leaders", "elders", "youth", "ngos"] },
-  "botswana":            { business: "Diamond-anchored economy · citizen enterprise programmes · Gaborone financial centre", community: "Kgotla consensus governance · clan networks · church communities", cultural: "Tswana traditions · Setswana language · Okavango cultural heritage", ecological: "Kalahari water scarcity · Okavango Delta · wildlife conservation", stakeholders: ["leaders", "elders", "youth", "business"] },
-  "kenya":               { business: "M-Pesa mobile economy · NSE capital markets · East Africa regional trade hub", community: "Harambee mutual aid · 42+ ethnic groups · strong diaspora remittance network", cultural: "Swahili coast heritage · highland farming traditions · pan-African identity", ecological: "Rift Valley lake systems · savanna & montane ecosystems · Indian Ocean fisheries", stakeholders: ["youth", "business", "ngos", "leaders"] },
-  "ethiopia":            { business: "State-led development · coffee & flower exports · industrial parks", community: "Edir & equb mutual-aid associations · 80+ ethnic groups · Orthodox church networks", cultural: "Ancient Ge'ez civilisation · Aksumite heritage · Amhara / Oromo / Tigrinya traditions", ecological: "Blue Nile headwaters · highland deforestation · Great Rift Valley biodiversity", stakeholders: ["leaders", "elders", "ngos", "youth"] },
-  "tanzania":            { business: "Tourism & mining exports · Dar es Salaam port hub · East Africa corridor", community: "Ujamaa cooperative tradition · 120+ ethnic groups · Islamic & Christian networks", cultural: "Swahili language unity · zanzibar spice heritage · coastal Islamic arts", ecological: "Serengeti-Kilimanjaro corridor · Coral Coast · freshwater lakes", stakeholders: ["leaders", "youth", "ngos", "elders"] },
-  "uganda":              { business: "Agriculture base (coffee, tea) · oil development · Kampala fintech emerging", community: "Clan & kingdom structures · faith communities · boda-boda entrepreneur networks", cultural: "Buganda kingdom heritage · 40+ ethnic nations · Nilotic & Bantu traditions", ecological: "Lake Victoria · Bwindi gorilla habitat · Nile headwaters", stakeholders: ["leaders", "youth", "business", "ngos"] },
-  "rwanda":              { business: "RDB investment platform · clean-tech & tourism · regional ICT hub", community: "Gacaca justice culture · community umuganda · post-genocide cohesion", cultural: "Intore dance & art · Kinyarwanda language unity · Rwandan resilience narrative", ecological: "Congo-Nile ridge · gorilla sanctuary · 1000-hills terracing", stakeholders: ["leaders", "youth", "business"] },
-  "nigeria":             { business: "NSE & oil economy · Lagos fintech hub · largest African consumer market (220M)", community: "Extended family networks · religious institutions (church / mosque) · Nollywood culture", cultural: "250+ ethnic groups · Yoruba / Igbo / Hausa traditions · masquerade & oral arts", ecological: "Niger Delta oil degradation · tropical rainforest · Sahel desertification", stakeholders: ["leaders", "youth", "business", "ngos", "media"] },
-  "ghana":               { business: "Cocoa & gold exports · Accra fintech ecosystem · ECOWAS gateway", community: "Chieftaincy structures · Akan family systems · market women networks", cultural: "Kente & Adinkra symbolism · Akan / Ewe / Ga / Dagbani traditions · pan-African heritage site", ecological: "Volta River basin · tropical forest depletion · Atlantic fisheries", stakeholders: ["leaders", "business", "youth", "media"] },
-  "senegal":             { business: "Teranga hospitality economy · Dakar West Africa hub · agriculture & fishing", community: "Mouride brotherhood networks · age-group solidarity · women's tontine groups", cultural: "Wolof / Serer / Pulaar traditions · Griot storytelling · Islamic mysticism (Sufi)", ecological: "Senegal River valley · Casamance forest · Sahelian degradation", stakeholders: ["leaders", "elders", "ngos", "youth"] },
-  "ivory coast":         { business: "Cocoa & rubber exports · Abidjan financial hub · UEMOA gateway", community: "Chieftaincy systems · diaspora investment · youth urban networks", cultural: "Akan / Bété / Manding traditions · Abouré ancestral lands · griot music", ecological: "Côte Taï forest remnant · Comoé basin · coastal lagoons", stakeholders: ["leaders", "youth", "business", "ngos"] },
-  "egypt":               { business: "Suez Canal revenues · Cairo startup ecosystem · MSME manufacturing base", community: "Extended family (ahle) networks · Al-Azhar Islamic institutions · Coptic communities", cultural: "Pharaonic & Islamic heritage · Arabic literary tradition · Nubian music", ecological: "Nile water dependency · Sinai biodiversity · Mediterranean fisheries", stakeholders: ["leaders", "youth", "business", "media"] },
-  "morocco":             { business: "OCP phosphate group · Casablanca financial hub · Morocco-Africa gateway", community: "Amazigh tribal networks · Sufi brotherhoods · diaspora in Europe", cultural: "Amazigh / Arab / Andalusian heritage · zellige & calligraphy arts", ecological: "Atlas water towers · Sahara desertification frontier · Atlantic fisheries", stakeholders: ["leaders", "youth", "ngos", "elders"] },
-  "india":               { business: "Startup unicorn ecosystem (UPI, fintech) · MSME manufacturing · IT services exports", community: "Joint family systems · caste-linked networks · diaspora (NRI) remittances", cultural: "22+ official languages · classical dance & music · pluralist religious traditions", ecological: "Monsoon dependency · Ganges-Yamuna pollution · Western Ghats biodiversity", stakeholders: ["leaders", "youth", "business", "elders", "ngos"] },
-  "indonesia":           { business: "Commodity (palm oil, coal) exports · Tokopedia/Gojek digital economy · archipelago trade", community: "Gotong royong mutual aid · 300+ ethnic groups · Islamic community organisations", cultural: "Wayang puppet, batik & gamelan traditions · Hindu-Buddhist-Islamic synthesis", ecological: "Rainforest depletion · coral triangle · peatland fires", stakeholders: ["leaders", "youth", "business", "ngos"] },
-  "brazil":              { business: "Agribusiness powerhouse · São Paulo financial hub · fintech (Nubank, Stone)", community: "Extended family networks · evangelical church communities · neighbourhood associations (associações)", cultural: "Afro-Brazilian traditions · indigenous nations · carnival / capoeira / samba identity", ecological: "Amazon deforestation · Pantanal wetlands · Atlantic Forest remnants", stakeholders: ["leaders", "youth", "ngos", "media", "business"] },
-  "colombia":            { business: "Coffee, flowers & coal exports · Medellín tech innovation · growing startup scene", community: "Extended family & compadrazgo networks · church communities · returnee diaspora", cultural: "Afro-Colombian & indigenous traditions · magical realism literature · vallenato music", ecological: "Pacific & Amazon biodiversity · Andean water towers · páramo ecosystems", stakeholders: ["leaders", "youth", "ngos", "business"] },
-  "mexico":              { business: "Manufacturing near-shoring · USMCA trade · Monterrey industrial hub", community: "Family remittances from USA · ejido land communities · tequio mutual aid", cultural: "Mesoamerican civilisations heritage · Day of the Dead · mariachi & muralist traditions", ecological: "Sierra Madre water towers · Gulf of Mexico fisheries · Chihuahuan Desert", stakeholders: ["leaders", "youth", "media", "ngos"] },
-  "united arab emirates":{ business: "Abu Dhabi sovereign wealth · Dubai trade & logistics hub · startup / venture ecosystem", community: "Expat majority (89%) · tribal family networks · Islamic community institutions", cultural: "Bedouin heritage · Islamic arts & architecture · modern Arab identity", ecological: "Desertification · Persian Gulf marine ecosystems · desalination water dependency", stakeholders: ["leaders", "business", "youth"] },
-  "saudi arabia":        { business: "Aramco-anchored economy · Vision 2030 diversification · PIF sovereign wealth", community: "Tribal family networks · mosque communities · expatriate workforce", cultural: "Islamic heritage (Mecca/Medina) · Bedouin traditions · NEOM modernity", ecological: "Arabian Desert water scarcity · Red Sea coral reefs · date palm agriculture", stakeholders: ["leaders", "youth", "business"] },
-  "jordan":              { business: "Phosphate exports · Dead Sea tourism · Amman fintech & outsourcing hub", community: "Tribal & refugee community duality · Islamic & Christian co-existence · Jordan River Valley farming", cultural: "Nabataean & Islamic heritage · Petra stone art · Levantine music & cuisine", ecological: "Jordan River depletion · Dead Sea shrinkage · arid highland conservation", stakeholders: ["leaders", "ngos", "youth", "business"] },
-  "united kingdom":      { business: "London capital markets · creative industries · fintech & clean-tech sectors", community: "Multicultural urban communities · voluntary sector · trade union networks", cultural: "British-Caribbean / British-Asian / Celtic & Anglo heritage · museum culture", ecological: "Net-zero 2050 targets · peatland restoration · North Sea energy transition", stakeholders: ["business", "media", "ngos", "youth"] },
-  "united states":       { business: "Silicon Valley VC ecosystem · NYSE/NASDAQ capital markets · SBDC network", community: "Religious congregation networks · community development corporations · diaspora communities", cultural: "Multi-ethnic identity mosaic · civil rights heritage · indigenous nations", ecological: "Climate adaptation (wildfire/flood) · Great Plains agriculture · Great Lakes freshwater", stakeholders: ["business", "media", "ngos", "youth", "leaders"] },
-  "canada":              { business: "Energy & mining exports · Toronto financial hub · clean-tech ecosystem", community: "Multicultural immigration networks · indigenous nations · French-English duality", cultural: "First Nations, Métis & Inuit heritage · francophone culture · multiculturalism policy", ecological: "Boreal forest conservation · Great Lakes · Arctic sovereignty", stakeholders: ["business", "ngos", "youth", "leaders", "elders"] },
-  "australia":           { business: "Mining & agri exports · Sydney/Melbourne financial hubs · green energy transition", community: "Multicultural migration communities · indigenous land-council networks · rural town solidarity", cultural: "Aboriginal & Torres Strait Islander traditions · settler colonial heritage", ecological: "Great Barrier Reef · bushfire management · Murray-Darling water basin", stakeholders: ["business", "ngos", "youth", "elders"] },
+interface GeoEcosystemData {
+  business:   { market: number; validation: number; competition: number; revenue: number; customer: number };
+  community:  { sentiment: "growing" | "neutral" | "declining"; stakeholders: string[] };
+  cultural:   { values: number; practices: number; narratives: number; tensions: number };
+  ecological: { climate: number; biodiversity: number; resources: number; social: number };
+}
+
+const GEO_ECOSYSTEM_CONTEXT: Record<string, GeoEcosystemData> = {
+  "south africa":  { business:{market:4,validation:3,competition:3,revenue:3,customer:4}, community:{sentiment:"growing",  stakeholders:["leaders","youth","ngos","business"]},           cultural:{values:3,practices:3,narratives:3,tensions:2}, ecological:{climate:3,biodiversity:4,resources:4,social:3} },
+  "zimbabwe":      { business:{market:2,validation:1,competition:2,revenue:2,customer:2}, community:{sentiment:"neutral",   stakeholders:["leaders","elders","youth","ngos"]},             cultural:{values:2,practices:2,narratives:2,tensions:2}, ecological:{climate:3,biodiversity:3,resources:3,social:3} },
+  "botswana":      { business:{market:2,validation:3,competition:2,revenue:2,customer:2}, community:{sentiment:"growing",   stakeholders:["leaders","elders","youth","business"]},          cultural:{values:2,practices:2,narratives:1,tensions:1}, ecological:{climate:3,biodiversity:3,resources:3,social:2} },
+  "mozambique":    { business:{market:1,validation:1,competition:1,revenue:1,customer:2}, community:{sentiment:"neutral",   stakeholders:["leaders","ngos","youth"]},                      cultural:{values:2,practices:2,narratives:1,tensions:1}, ecological:{climate:3,biodiversity:3,resources:3,social:3} },
+  "zambia":        { business:{market:1,validation:2,competition:1,revenue:1,customer:2}, community:{sentiment:"neutral",   stakeholders:["leaders","ngos","youth","elders"]},              cultural:{values:2,practices:2,narratives:1,tensions:1}, ecological:{climate:2,biodiversity:3,resources:3,social:2} },
+  "kenya":         { business:{market:3,validation:3,competition:2,revenue:3,customer:3}, community:{sentiment:"growing",   stakeholders:["youth","business","ngos","leaders"]},            cultural:{values:2,practices:2,narratives:2,tensions:1}, ecological:{climate:3,biodiversity:4,resources:3,social:2} },
+  "ethiopia":      { business:{market:3,validation:2,competition:2,revenue:2,customer:3}, community:{sentiment:"neutral",   stakeholders:["leaders","elders","ngos","youth"]},              cultural:{values:3,practices:3,narratives:3,tensions:2}, ecological:{climate:3,biodiversity:3,resources:3,social:3} },
+  "tanzania":      { business:{market:2,validation:2,competition:2,revenue:2,customer:2}, community:{sentiment:"neutral",   stakeholders:["leaders","youth","ngos","elders"]},              cultural:{values:2,practices:2,narratives:2,tensions:1}, ecological:{climate:3,biodiversity:4,resources:3,social:2} },
+  "uganda":        { business:{market:2,validation:2,competition:2,revenue:2,customer:2}, community:{sentiment:"growing",   stakeholders:["leaders","youth","business","ngos"]},            cultural:{values:2,practices:2,narratives:2,tensions:1}, ecological:{climate:2,biodiversity:4,resources:3,social:2} },
+  "rwanda":        { business:{market:2,validation:3,competition:2,revenue:2,customer:2}, community:{sentiment:"growing",   stakeholders:["leaders","youth","business"]},                  cultural:{values:2,practices:2,narratives:2,tensions:2}, ecological:{climate:2,biodiversity:3,resources:2,social:2} },
+  "nigeria":       { business:{market:4,validation:2,competition:3,revenue:3,customer:4}, community:{sentiment:"growing",   stakeholders:["leaders","youth","business","ngos","media"]},   cultural:{values:3,practices:3,narratives:3,tensions:2}, ecological:{climate:3,biodiversity:3,resources:3,social:3} },
+  "ghana":         { business:{market:2,validation:3,competition:2,revenue:2,customer:2}, community:{sentiment:"growing",   stakeholders:["leaders","business","youth","media"]},           cultural:{values:3,practices:3,narratives:3,tensions:1}, ecological:{climate:2,biodiversity:3,resources:2,social:2} },
+  "senegal":       { business:{market:2,validation:2,competition:2,revenue:2,customer:2}, community:{sentiment:"growing",   stakeholders:["leaders","elders","ngos","youth"]},              cultural:{values:3,practices:3,narratives:3,tensions:1}, ecological:{climate:3,biodiversity:2,resources:3,social:2} },
+  "ivory coast":   { business:{market:2,validation:2,competition:2,revenue:2,customer:2}, community:{sentiment:"neutral",   stakeholders:["leaders","youth","business","ngos"]},            cultural:{values:2,practices:2,narratives:2,tensions:1}, ecological:{climate:2,biodiversity:3,resources:2,social:2} },
+  "côte d'ivoire": { business:{market:2,validation:2,competition:2,revenue:2,customer:2}, community:{sentiment:"neutral",   stakeholders:["leaders","youth","business","ngos"]},            cultural:{values:2,practices:2,narratives:2,tensions:1}, ecological:{climate:2,biodiversity:3,resources:2,social:2} },
+  "egypt":         { business:{market:4,validation:2,competition:3,revenue:3,customer:4}, community:{sentiment:"neutral",   stakeholders:["leaders","youth","business","media"]},           cultural:{values:3,practices:3,narratives:3,tensions:2}, ecological:{climate:3,biodiversity:2,resources:4,social:3} },
+  "morocco":       { business:{market:3,validation:3,competition:3,revenue:3,customer:3}, community:{sentiment:"growing",   stakeholders:["leaders","youth","ngos","elders"]},              cultural:{values:3,practices:3,narratives:3,tensions:1}, ecological:{climate:3,biodiversity:2,resources:3,social:2} },
+  "tunisia":       { business:{market:2,validation:3,competition:2,revenue:2,customer:2}, community:{sentiment:"neutral",   stakeholders:["leaders","youth","ngos","business"]},            cultural:{values:2,practices:2,narratives:2,tensions:2}, ecological:{climate:3,biodiversity:2,resources:3,social:2} },
+  "india":         { business:{market:4,validation:3,competition:4,revenue:4,customer:4}, community:{sentiment:"growing",   stakeholders:["leaders","youth","business","elders","ngos"]},  cultural:{values:3,practices:3,narratives:3,tensions:2}, ecological:{climate:3,biodiversity:4,resources:3,social:3} },
+  "bangladesh":    { business:{market:3,validation:2,competition:2,revenue:2,customer:3}, community:{sentiment:"growing",   stakeholders:["leaders","youth","ngos","business"]},            cultural:{values:2,practices:2,narratives:2,tensions:1}, ecological:{climate:4,biodiversity:3,resources:3,social:3} },
+  "pakistan":      { business:{market:3,validation:2,competition:2,revenue:2,customer:3}, community:{sentiment:"neutral",   stakeholders:["leaders","elders","youth","business"]},          cultural:{values:3,practices:3,narratives:3,tensions:2}, ecological:{climate:3,biodiversity:2,resources:3,social:3} },
+  "indonesia":     { business:{market:4,validation:3,competition:3,revenue:3,customer:4}, community:{sentiment:"growing",   stakeholders:["leaders","youth","business","ngos"]},            cultural:{values:3,practices:3,narratives:3,tensions:1}, ecological:{climate:3,biodiversity:4,resources:3,social:3} },
+  "philippines":   { business:{market:3,validation:3,competition:3,revenue:3,customer:3}, community:{sentiment:"growing",   stakeholders:["leaders","youth","ngos","business"]},            cultural:{values:2,practices:2,narratives:2,tensions:1}, ecological:{climate:4,biodiversity:4,resources:3,social:3} },
+  "vietnam":       { business:{market:3,validation:2,competition:3,revenue:3,customer:3}, community:{sentiment:"growing",   stakeholders:["leaders","youth","business","ngos"]},            cultural:{values:2,practices:2,narratives:2,tensions:1}, ecological:{climate:3,biodiversity:3,resources:3,social:2} },
+  "brazil":        { business:{market:4,validation:3,competition:4,revenue:4,customer:4}, community:{sentiment:"growing",   stakeholders:["leaders","youth","ngos","media","business"]},   cultural:{values:3,practices:3,narratives:3,tensions:2}, ecological:{climate:3,biodiversity:4,resources:3,social:3} },
+  "colombia":      { business:{market:3,validation:3,competition:3,revenue:3,customer:3}, community:{sentiment:"growing",   stakeholders:["leaders","youth","ngos","business"]},            cultural:{values:2,practices:2,narratives:2,tensions:2}, ecological:{climate:2,biodiversity:4,resources:3,social:2} },
+  "mexico":        { business:{market:4,validation:3,competition:3,revenue:4,customer:4}, community:{sentiment:"neutral",   stakeholders:["leaders","youth","media","ngos"]},               cultural:{values:3,practices:3,narratives:3,tensions:2}, ecological:{climate:3,biodiversity:3,resources:3,social:3} },
+  "peru":          { business:{market:2,validation:2,competition:2,revenue:2,customer:2}, community:{sentiment:"neutral",   stakeholders:["leaders","ngos","youth","elders"]},              cultural:{values:2,practices:2,narratives:2,tensions:2}, ecological:{climate:2,biodiversity:4,resources:3,social:2} },
+  "united arab emirates": { business:{market:3,validation:4,competition:4,revenue:4,customer:3}, community:{sentiment:"neutral",   stakeholders:["leaders","business","youth"]},            cultural:{values:2,practices:2,narratives:2,tensions:1}, ecological:{climate:3,biodiversity:2,resources:4,social:2} },
+  "uae":           { business:{market:3,validation:4,competition:4,revenue:4,customer:3}, community:{sentiment:"neutral",   stakeholders:["leaders","business","youth"]},                  cultural:{values:2,practices:2,narratives:2,tensions:1}, ecological:{climate:3,biodiversity:2,resources:4,social:2} },
+  "saudi arabia":  { business:{market:4,validation:3,competition:3,revenue:4,customer:3}, community:{sentiment:"growing",   stakeholders:["leaders","youth","business"]},                  cultural:{values:3,practices:3,narratives:3,tensions:1}, ecological:{climate:3,biodiversity:2,resources:4,social:2} },
+  "jordan":        { business:{market:2,validation:3,competition:2,revenue:2,customer:2}, community:{sentiment:"neutral",   stakeholders:["leaders","ngos","youth","business"]},            cultural:{values:2,practices:2,narratives:2,tensions:2}, ecological:{climate:3,biodiversity:2,resources:4,social:3} },
+  "united kingdom":{ business:{market:4,validation:4,competition:4,revenue:4,customer:4}, community:{sentiment:"neutral",   stakeholders:["business","media","ngos","youth"]},              cultural:{values:2,practices:2,narratives:2,tensions:1}, ecological:{climate:2,biodiversity:2,resources:2,social:2} },
+  "uk":            { business:{market:4,validation:4,competition:4,revenue:4,customer:4}, community:{sentiment:"neutral",   stakeholders:["business","media","ngos","youth"]},              cultural:{values:2,practices:2,narratives:2,tensions:1}, ecological:{climate:2,biodiversity:2,resources:2,social:2} },
+  "united states": { business:{market:4,validation:4,competition:4,revenue:4,customer:4}, community:{sentiment:"neutral",   stakeholders:["business","media","ngos","youth","leaders"]},   cultural:{values:2,practices:2,narratives:2,tensions:2}, ecological:{climate:3,biodiversity:3,resources:3,social:3} },
+  "usa":           { business:{market:4,validation:4,competition:4,revenue:4,customer:4}, community:{sentiment:"neutral",   stakeholders:["business","media","ngos","youth","leaders"]},   cultural:{values:2,practices:2,narratives:2,tensions:2}, ecological:{climate:3,biodiversity:3,resources:3,social:3} },
+  "canada":        { business:{market:4,validation:4,competition:3,revenue:4,customer:4}, community:{sentiment:"growing",   stakeholders:["business","ngos","youth","leaders","elders"]},  cultural:{values:2,practices:2,narratives:2,tensions:1}, ecological:{climate:2,biodiversity:3,resources:2,social:2} },
+  "australia":     { business:{market:3,validation:4,competition:3,revenue:3,customer:3}, community:{sentiment:"neutral",   stakeholders:["business","ngos","youth","elders"]},             cultural:{values:2,practices:2,narratives:2,tensions:1}, ecological:{climate:3,biodiversity:3,resources:3,social:2} },
 };
 
-function lookupGeoEcosystem(location: { country?: string; display?: string; city?: string } | null) {
+function lookupGeoEcosystem(location: { country?: string; display?: string; city?: string } | null): GeoEcosystemData | null {
   if (!location) return null;
   const needle = `${(location.country || "").toLowerCase()} ${(location.display || "").toLowerCase()}`;
   for (const [key, data] of Object.entries(GEO_ECOSYSTEM_CONTEXT)) {
@@ -70,15 +90,6 @@ function computeDomainScore(domain: string, cards: { lens: string }[]): number {
     });
   });
   return count > 0 ? Math.min(4, sum / count) : 0;
-}
-
-function GeoContextNote({ text }: { text: string }) {
-  return (
-    <div className="mb-2.5 p-2 rounded bg-slate-50 border border-slate-100">
-      <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide mb-0.5">Regional context</p>
-      <p className="text-[10px] text-slate-600 leading-relaxed">{text}</p>
-    </div>
-  );
 }
 
 export interface EcosystemCard {
@@ -176,10 +187,23 @@ function RadarChart({ levels, onSet }: { levels: Record<string, number>; onSet: 
 function BusinessCard({ onRemove, isExpanded, onToggle }: CardProps) {
   const { setIntegrationText, setEcosystemScore, insightCards, location } = useWorkspace();
   const [levels, setLevels] = useState<Record<string, number>>(Object.fromEntries(BIZ_DOMAINS.map((d) => [d.id, 0])));
-  const geoCtx = lookupGeoEcosystem(location);
   const insightSig = insightCards.length > 0 ? insightCards[0].id : "";
+  const locationKey = `${location?.country || ""}|${location?.city || ""}`;
 
-  // Compute score directly from insightCards — avoids cross-effect timing race with PipelineBridge
+  // Geo baseline — per-axis values reflect regional business context
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const geo = lookupGeoEcosystem(location);
+    if (!geo) return;
+    const b = geo.business;
+    const newLevels: Record<string, number> = { market: b.market, validation: b.validation, competition: b.competition, revenue: b.revenue, customer: b.customer };
+    setLevels(newLevels);
+    const parts = BIZ_DOMAINS.filter((d) => newLevels[d.id] > 0).map((d) => `${d.label}: ${SIGNAL_LABELS[newLevels[d.id]]}`);
+    setIntegrationText("business-intel", parts.length ? `Business Intelligence\n${parts.join("\n")}` : "");
+    setEcosystemScore("business", (b.market + b.validation + b.competition + b.revenue + b.customer) / BIZ_DOMAINS.length);
+  }, [locationKey]);
+
+  // Synthesis override — uniform level from lens scoring
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const score = computeDomainScore("business", insightCards);
@@ -206,7 +230,6 @@ function BusinessCard({ onRemove, isExpanded, onToggle }: CardProps) {
   return (
     <AccordionShell icon={<TrendingUp size={11} className="text-slate-500 shrink-0" />}
       label="Business Intelligence" isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove}>
-      {geoCtx && <GeoContextNote text={geoCtx.business} />}
       <RadarChart levels={levels} onSet={handleSet} />
       <div className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1">
         {BIZ_DOMAINS.map((d) => { const lvl = levels[d.id]; return lvl > 0 ? <span key={d.id} className="text-[9px] text-slate-600 font-medium"><span className="text-blue-700 font-bold">{d.label}</span> · {SIGNAL_LABELS[lvl]}</span> : null; })}
@@ -283,21 +306,34 @@ function CommunityCard({ onRemove, isExpanded, onToggle }: CardProps) {
   const { setIntegrationText, setEcosystemScore, insightCards, location } = useWorkspace();
   const [sentiment, setSentiment] = useState<string | null>(null);
   const [active, setActive] = useState<Set<string>>(new Set());
-  const geoCtx = lookupGeoEcosystem(location);
   const insightSig = insightCards.length > 0 ? insightCards[0].id : "";
+  const locationKey = `${location?.country || ""}|${location?.city || ""}`;
 
-  // Compute score directly from insightCards — avoids cross-effect timing race with PipelineBridge
+  // Geo baseline — sentiment and stakeholders reflect regional community context
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const geo = lookupGeoEcosystem(location);
+    if (!geo) return;
+    const c = geo.community;
+    setSentiment(c.sentiment);
+    setActive(new Set(c.stakeholders));
+    const sentLabel = SENTIMENT_SEGMENTS.find((x) => x.id === c.sentiment)?.label ?? c.sentiment;
+    const stkLabels = STAKEHOLDERS.filter((s) => c.stakeholders.includes(s.id)).map((s) => s.label).join(", ");
+    setIntegrationText("community-intel", `Community Intelligence\nSentiment: ${sentLabel}\nStakeholders: ${stkLabels}`);
+    setEcosystemScore("community", c.sentiment === "growing" ? 3 : c.sentiment === "neutral" ? 2 : 1);
+  }, [locationKey]);
+
+  // Synthesis override — sentiment and stakeholders from lens scoring
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const score = computeDomainScore("community", insightCards);
     if (score === 0) return;
+    const geo = lookupGeoEcosystem(location);
     const newSentiment = score >= 3 ? "growing" : "neutral";
     setSentiment(newSentiment);
-    const geoStakeholders = geoCtx?.stakeholders;
+    const geoStakeholders = geo?.community.stakeholders;
     const count = Math.min(STAKEHOLDERS.length, Math.round(score) + 1);
-    const selected = geoStakeholders
-      ? new Set(geoStakeholders)
-      : new Set(STAKEHOLDERS.slice(0, count).map((s) => s.id));
+    const selected = geoStakeholders ? new Set(geoStakeholders) : new Set(STAKEHOLDERS.slice(0, count).map((s) => s.id));
     setActive(selected);
     const sentLabel = SENTIMENT_SEGMENTS.find((x) => x.id === newSentiment)?.label ?? newSentiment;
     const stkLabels = STAKEHOLDERS.filter((s) => selected.has(s.id)).map((s) => s.label).join(", ");
@@ -318,7 +354,6 @@ function CommunityCard({ onRemove, isExpanded, onToggle }: CardProps) {
   return (
     <AccordionShell icon={<Users size={11} className="text-slate-500 shrink-0" />}
       label="Community Intelligence" isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove}>
-      {geoCtx && <GeoContextNote text={geoCtx.community} />}
       <div className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5 text-center">Community Sentiment</div>
       <DonutChart selected={sentiment} onSelect={pickSentiment} />
       <div className="mt-3"><StakeholderHeatmap active={active} onToggle={toggleStakeholder} /></div>
@@ -359,10 +394,23 @@ function VennDiagram({ levels, onCycle }: { levels: Record<string, number>; onCy
 function CulturalCard({ onRemove, isExpanded, onToggle }: CardProps) {
   const { setIntegrationText, setEcosystemScore, insightCards, location } = useWorkspace();
   const [levels, setLevels] = useState<Record<string, number>>(Object.fromEntries(CULTURAL_LENSES.map((l) => [l.id, 0])));
-  const geoCtx = lookupGeoEcosystem(location);
   const insightSig = insightCards.length > 0 ? insightCards[0].id : "";
+  const locationKey = `${location?.country || ""}|${location?.city || ""}`;
 
-  // Compute score directly from insightCards — avoids cross-effect timing race with PipelineBridge
+  // Geo baseline — per-lens intensity reflects regional cultural context
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const geo = lookupGeoEcosystem(location);
+    if (!geo) return;
+    const c = geo.cultural;
+    const newLevels: Record<string, number> = { values: c.values, practices: c.practices, narratives: c.narratives, tensions: c.tensions };
+    setLevels(newLevels);
+    const parts = CULTURAL_LENSES.filter((l) => newLevels[l.id] > 0).map((l) => `${l.label}: ${INTENSITY_LABELS[newLevels[l.id]]}`);
+    setIntegrationText("cultural-intel", parts.length ? `Cultural Intelligence\n${parts.join("\n")}` : "");
+    setEcosystemScore("cultural", (c.values + c.practices + c.narratives + c.tensions) / CULTURAL_LENSES.length);
+  }, [locationKey]);
+
+  // Synthesis override — uniform intensity from lens scoring
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const score = computeDomainScore("cultural", insightCards);
@@ -388,7 +436,6 @@ function CulturalCard({ onRemove, isExpanded, onToggle }: CardProps) {
   return (
     <AccordionShell icon={<Compass size={11} className="text-slate-500 shrink-0" />}
       label="Cultural Intelligence" isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove}>
-      {geoCtx && <GeoContextNote text={geoCtx.cultural} />}
       <VennDiagram levels={levels} onCycle={cycle} />
     </AccordionShell>
   );
@@ -444,10 +491,23 @@ function EcologicalHeatmap({ levels, onSet }: { levels: Record<string, number>; 
 function EcologicalCard({ onRemove, isExpanded, onToggle }: CardProps) {
   const { setIntegrationText, setEcosystemScore, insightCards, location } = useWorkspace();
   const [levels, setLevels] = useState<Record<string, number>>(Object.fromEntries(ECO_AREAS.map((a) => [a.id, 0])));
-  const geoCtx = lookupGeoEcosystem(location);
   const insightSig = insightCards.length > 0 ? insightCards[0].id : "";
+  const locationKey = `${location?.country || ""}|${location?.city || ""}`;
 
-  // Compute score directly from insightCards — avoids cross-effect timing race with PipelineBridge
+  // Geo baseline — per-area impact levels reflect regional ecological context
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const geo = lookupGeoEcosystem(location);
+    if (!geo) return;
+    const e = geo.ecological;
+    const newLevels: Record<string, number> = { climate: e.climate, biodiversity: e.biodiversity, resources: e.resources, social: e.social };
+    setLevels(newLevels);
+    const parts = ECO_AREAS.filter((a) => newLevels[a.id] > 0).map((a) => `${a.label}: ${ECO_COLS[newLevels[a.id]]} impact`);
+    setIntegrationText("ecological-intel", parts.length ? `Ecological Intelligence\n${parts.join("\n")}` : "");
+    setEcosystemScore("ecological", (e.climate + e.biodiversity + e.resources + e.social) / ECO_AREAS.length);
+  }, [locationKey]);
+
+  // Synthesis override — uniform level from lens scoring
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const score = computeDomainScore("ecological", insightCards);
@@ -473,7 +533,6 @@ function EcologicalCard({ onRemove, isExpanded, onToggle }: CardProps) {
   return (
     <AccordionShell icon={<Leaf size={11} className="text-slate-500 shrink-0" />}
       label="Ecological Intelligence" isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove}>
-      {geoCtx && <GeoContextNote text={geoCtx.ecological} />}
       <EcologicalHeatmap levels={levels} onSet={handleSet} />
     </AccordionShell>
   );
