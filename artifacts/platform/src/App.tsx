@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import {
   User, BarChart2, Puzzle, Lightbulb, GitMerge,
   Globe, Star, Pen, ShoppingBag, Package,
-  RefreshCw, MapPin, Search, FileText, Save,
+  RefreshCw, MapPin, Search,
   ChevronDown, ChevronRight, X, GripVertical, Zap,
 } from "lucide-react";
 import { FrameworkAccordionCard, FRAMEWORK_REGIONS } from "./FrameworkPanel";
@@ -508,12 +508,6 @@ function AppInner() {
             </button>
             <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 bg-[#f0f8e8] text-gray-600">
               <Search size={11} /> Search
-            </button>
-            <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 bg-[#f0f8e8] text-gray-600">
-              <FileText size={11} /> Document <ChevronDown size={10} />
-            </button>
-            <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 bg-[#f0f8e8] text-gray-600">
-              <Save size={11} /> Save <ChevronDown size={10} />
             </button>
           </div>
         </div>
