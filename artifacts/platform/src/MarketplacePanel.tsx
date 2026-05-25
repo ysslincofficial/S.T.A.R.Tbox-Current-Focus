@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from "react";
-import { ChevronDown, ChevronRight, X, Plus, ShoppingBag, Tag, Loader2, Sparkles, Zap } from "lucide-react";
+import { ChevronDown, ChevronRight, X, Plus, ShoppingBag, Tag, Loader2, Sparkles, Zap, ArrowLeftRight } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 import { FRAMEWORK_REGIONS } from "./FrameworkPanel";
 
@@ -10,8 +10,9 @@ export interface MarketplaceOption {
 }
 
 export const MARKETPLACE_OPTIONS: MarketplaceOption[] = [
-  { id: "buy",  label: "Buy",  description: "Browse and discover items relevant to your workspace." },
-  { id: "sell", label: "Sell", description: "Create and manage listings based on what you have to offer." },
+  { id: "buy",       label: "Buy",       description: "Browse and discover items relevant to your workspace." },
+  { id: "sell",      label: "Sell",      description: "Create and manage listings based on what you have to offer." },
+  { id: "negotiate", label: "Negotiate", description: "Track active deal negotiations, offers, and counter-offers." },
 ];
 
 interface Listing {
@@ -178,6 +179,200 @@ function ListingCard({ listing, onRemove }: { listing: Listing; onRemove: () => 
   );
 }
 
+// ── Negotiate Card ─────────────────────────────────────────────────────────────
+
+type DealStatus = "open" | "countering" | "closing" | "won" | "lost";
+
+const DEAL_STATUSES: { id: DealStatus; label: string; color: string; bg: string }[] = [
+  { id: "open",       label: "Open",       color: "#6366f1", bg: "#eef2ff" },
+  { id: "countering", label: "Countering", color: "#d97706", bg: "#fffbeb" },
+  { id: "closing",    label: "Closing",    color: "#0ea5e9", bg: "#e0f2fe" },
+  { id: "won",        label: "Won",        color: "#16a34a", bg: "#dcfce7" },
+  { id: "lost",       label: "Lost",       color: "#dc2626", bg: "#fee2e2" },
+];
+
+interface Deal {
+  id: string;
+  item: string;
+  myOffer: string;
+  theirCounter: string;
+  currency: string;
+  status: DealStatus;
+  notes: string;
+}
+
+function NegotiateCard({
+  option,
+  isExpanded,
+  onToggle,
+  onRemove,
+}: {
+  option: MarketplaceOption;
+  isExpanded: boolean;
+  onToggle: () => void;
+  onRemove: () => void;
+}) {
+  const [deals, setDeals] = useState<Deal[]>([]);
+  const [formOpen, setFormOpen] = useState(false);
+  const [expandedDeal, setExpandedDeal] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Omit<Deal, "id" | "status">>({ item: "", myOffer: "", theirCounter: "", currency: "USD", notes: "" });
+
+  const addDeal = () => {
+    if (!draft.item.trim()) return;
+    setDeals((prev) => [...prev, { ...draft, id: crypto.randomUUID(), status: "open" }]);
+    setDraft({ item: "", myOffer: "", theirCounter: "", currency: "USD", notes: "" });
+    setFormOpen(false);
+  };
+
+  const setStatus = (id: string, status: DealStatus) => {
+    setDeals((prev) => prev.map((d) => d.id === id ? { ...d, status } : d));
+  };
+
+  const removeDeal = (id: string) => {
+    setDeals((prev) => prev.filter((d) => d.id !== id));
+    if (expandedDeal === id) setExpandedDeal(null);
+  };
+
+  const activeCount = deals.filter((d) => d.status !== "won" && d.status !== "lost").length;
+
+  return (
+    <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
+      <div className="flex items-center px-3 py-2">
+        <button onClick={onToggle} className="flex items-center gap-1.5 flex-1 text-left">
+          {isExpanded
+            ? <ChevronDown size={13} className="text-gray-400 shrink-0" />
+            : <ChevronRight size={13} className="text-gray-400 shrink-0" />}
+          <ArrowLeftRight size={11} className="text-gray-400 shrink-0" />
+          <span className="text-xs font-semibold text-gray-800">Negotiate</span>
+          {activeCount > 0 && (
+            <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-[#8dc63f] text-black rounded-full leading-none">
+              {activeCount}
+            </span>
+          )}
+        </button>
+        <button onClick={onRemove} className="ml-2 text-gray-300 hover:text-gray-500 transition-colors shrink-0">
+          <X size={12} />
+        </button>
+      </div>
+
+      {isExpanded && (
+        <div className="border-t border-gray-100 px-3 pb-3 pt-2">
+          {deals.length === 0 && !formOpen && (
+            <p className="text-[11px] text-gray-400 italic mb-3 leading-relaxed">{option.description}</p>
+          )}
+
+          {/* Deal list */}
+          <div className="space-y-2 mb-2">
+            {deals.map((deal) => {
+              const statusMeta = DEAL_STATUSES.find((s) => s.id === deal.status)!;
+              const open = expandedDeal === deal.id;
+              return (
+                <div key={deal.id} className="border border-gray-200 rounded-lg overflow-hidden">
+                  {/* Deal header */}
+                  <div className="flex items-center gap-2 px-2.5 py-2">
+                    <button onClick={() => setExpandedDeal(open ? null : deal.id)} className="flex items-center gap-1 flex-1 text-left min-w-0">
+                      {open
+                        ? <ChevronDown size={11} className="text-gray-400 shrink-0" />
+                        : <ChevronRight size={11} className="text-gray-400 shrink-0" />}
+                      <span className="text-[11px] font-semibold text-gray-800 truncate">{deal.item}</span>
+                    </button>
+                    <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full" style={{ color: statusMeta.color, backgroundColor: statusMeta.bg }}>
+                      {statusMeta.label}
+                    </span>
+                    <button onClick={() => removeDeal(deal.id)} className="text-gray-300 hover:text-gray-500 shrink-0">
+                      <X size={10} />
+                    </button>
+                  </div>
+
+                  {/* Deal body */}
+                  {open && (
+                    <div className="border-t border-gray-100 px-2.5 pb-2.5 pt-2 space-y-2.5">
+                      {/* Offer vs Counter */}
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="rounded-md p-2" style={{ backgroundColor: "#eef2ff" }}>
+                          <p className="text-[8px] font-bold uppercase tracking-wider mb-0.5" style={{ color: "#6366f1" }}>My Offer</p>
+                          <p className="text-[11px] font-semibold text-gray-800">{deal.currency} {deal.myOffer || "—"}</p>
+                        </div>
+                        <div className="rounded-md p-2" style={{ backgroundColor: "#fff7ed" }}>
+                          <p className="text-[8px] font-bold uppercase tracking-wider mb-0.5" style={{ color: "#d97706" }}>Their Counter</p>
+                          <p className="text-[11px] font-semibold text-gray-800">{deal.currency} {deal.theirCounter || "—"}</p>
+                        </div>
+                      </div>
+
+                      {/* Notes */}
+                      {deal.notes && (
+                        <p className="text-[10px] text-gray-500 leading-snug italic">"{deal.notes}"</p>
+                      )}
+
+                      {/* Status buttons */}
+                      <div>
+                        <p className="text-[8px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Move to</p>
+                        <div className="flex flex-wrap gap-1">
+                          {DEAL_STATUSES.filter((s) => s.id !== deal.status).map((s) => (
+                            <button key={s.id} onClick={() => setStatus(deal.id, s.id)}
+                              className="text-[9px] font-semibold px-2 py-0.5 rounded-full border transition-all"
+                              style={{ color: s.color, borderColor: s.color + "50", backgroundColor: s.bg }}>
+                              {s.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Add deal form */}
+          {formOpen ? (
+            <div className="border border-gray-200 rounded-lg p-3 space-y-2 bg-gray-50">
+              <input value={draft.item} onChange={(e) => setDraft((d) => ({ ...d, item: e.target.value }))}
+                placeholder="Item or deal name…"
+                className="w-full text-[11px] border border-gray-200 rounded px-2 py-1.5 outline-none focus:border-[#8dc63f] bg-white" />
+              <div className="grid grid-cols-2 gap-1.5">
+                <div className="space-y-1">
+                  <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider">My Offer</p>
+                  <div className="flex gap-1">
+                    <select value={draft.currency} onChange={(e) => setDraft((d) => ({ ...d, currency: e.target.value }))}
+                      className="text-[10px] border border-gray-200 rounded px-1 py-1 outline-none focus:border-[#8dc63f] bg-white w-14">
+                      {["USD","EUR","GBP","ZAR","NGN","KES"].map((c) => <option key={c}>{c}</option>)}
+                    </select>
+                    <input value={draft.myOffer} onChange={(e) => setDraft((d) => ({ ...d, myOffer: e.target.value }))}
+                      placeholder="0.00" className="flex-1 text-[11px] border border-gray-200 rounded px-2 py-1 outline-none focus:border-[#8dc63f] bg-white" />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider">Their Counter</p>
+                  <input value={draft.theirCounter} onChange={(e) => setDraft((d) => ({ ...d, theirCounter: e.target.value }))}
+                    placeholder="0.00" className="w-full text-[11px] border border-gray-200 rounded px-2 py-1 outline-none focus:border-[#8dc63f] bg-white" />
+                </div>
+              </div>
+              <textarea value={draft.notes} onChange={(e) => setDraft((d) => ({ ...d, notes: e.target.value }))}
+                placeholder="Notes (terms, context, conditions)…" rows={2}
+                className="w-full text-[11px] border border-gray-200 rounded px-2 py-1.5 outline-none focus:border-[#8dc63f] bg-white resize-none" />
+              <div className="flex gap-1.5">
+                <button onClick={addDeal} className="px-3 py-1 text-[11px] font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded transition-colors">
+                  Track Deal
+                </button>
+                <button onClick={() => setFormOpen(false)} className="px-3 py-1 text-[11px] text-gray-500 hover:text-gray-700 transition-colors">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button onClick={() => setFormOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors">
+              <Plus size={11} />
+              Track New Deal
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Marketplace Accordion Card ─────────────────────────────────────────────────
 
 export function MarketplaceAccordionCard({
@@ -193,6 +388,10 @@ export function MarketplaceAccordionCard({
   onRemove: () => void;
   autoIntegrate: boolean;
 }) {
+  if (option.id === "negotiate") {
+    return <NegotiateCard option={option} isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove} />;
+  }
+
   const mode = option.id as "buy" | "sell";
   const { fullText } = useWorkspace();
   const { generate, loading, debounceRef } = useMarketplaceSuggest(mode);
