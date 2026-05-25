@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from "react";
-import { ChevronDown, ChevronRight, X, Plus, ShoppingBag, Tag, Sparkles, Zap, ArrowLeftRight } from "lucide-react";
+import { ChevronDown, ChevronRight, X, Plus, ShoppingBag, Tag, Zap, ArrowLeftRight } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 
 export interface MarketplaceOption {
@@ -239,16 +239,6 @@ function BuySellCard({
         <div className="border-t border-gray-100 px-3 pb-3 pt-2">
           {!hasContent && (
             <p className="text-[11px] text-gray-400 italic mb-3 leading-relaxed">{option.description}</p>
-          )}
-
-          {hasContent && (
-            <button
-              onClick={generate}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors mb-3 bg-[#8dc63f] hover:bg-[#7ab535] text-black"
-            >
-              <Sparkles size={11} />
-              Suggest from workspace
-            </button>
           )}
 
           {suggestions.length > 0 && (
