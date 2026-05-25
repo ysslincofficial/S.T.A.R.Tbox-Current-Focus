@@ -8,7 +8,10 @@ export interface IngestedFile {
   size: number;
   content: string | null;
   dataUrl: string | null;
+  blobUrl: string | null;
   status: "processing" | "ready" | "unsupported";
+  wordCount: number;
+  charCount: number;
 }
 
 export interface InsightCard {
@@ -39,32 +42,27 @@ export interface GeoLocation {
 }
 
 interface WorkspaceContextValue {
-  // Brainstorm
   ingestedFiles: IngestedFile[];
   addFile: (file: IngestedFile) => void;
   removeFile: (id: string) => void;
   notes: string;
   setNotes: (notes: string) => void;
-  // Integrations — live
   integrationTexts: Record<string, string>;
   setIntegrationText: (id: string, text: string) => void;
-  // Framework
   activeFrameworkIds: string[];
   toggleFrameworkFilter: (id: string) => void;
   setActiveFrameworkIds: (ids: string[]) => void;
-  // Synthesis output
   insightCards: InsightCard[];
   setInsightCards: (cards: InsightCard[]) => void;
-  // Design intelligence
   personalStyleCards: PersonalStyleCard[];
   setPersonalStyleCards: (cards: PersonalStyleCard[]) => void;
-  // Inventory
   inventorySortMode: InventorySortMode | null;
   setInventorySortMode: (mode: InventorySortMode | null) => void;
-  // Location
+  inventoryFiles: IngestedFile[];
+  addToInventory: (file: IngestedFile) => void;
+  removeFromInventory: (id: string) => void;
   location: GeoLocation | null;
   setLocation: (loc: GeoLocation | null) => void;
-  // Derived
   brainstormText: string;
   fullText: string;
   brainstormWordCount: number;
@@ -88,6 +86,9 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   setPersonalStyleCards: () => {},
   inventorySortMode: null,
   setInventorySortMode: () => {},
+  inventoryFiles: [],
+  addToInventory: () => {},
+  removeFromInventory: () => {},
   location: null,
   setLocation: () => {},
   brainstormText: "",
@@ -104,6 +105,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [insightCards, setInsightCardsState] = useState<InsightCard[]>([]);
   const [personalStyleCards, setPersonalStyleCardsState] = useState<PersonalStyleCard[]>([]);
   const [inventorySortMode, setInventorySortModeState] = useState<InventorySortMode | null>(null);
+  const [inventoryFiles, setInventoryFiles] = useState<IngestedFile[]>([]);
   const [location, setLocationState] = useState<GeoLocation | null>(null);
 
   const addFile = useCallback((file: IngestedFile) => {
@@ -142,6 +144,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const setInventorySortMode = useCallback((mode: InventorySortMode | null) => {
     setInventorySortModeState(mode);
+  }, []);
+
+  const addToInventory = useCallback((file: IngestedFile) => {
+    setInventoryFiles((prev) => {
+      if (prev.find((f) => f.id === file.id)) return prev;
+      return [...prev, file];
+    });
+  }, []);
+
+  const removeFromInventory = useCallback((id: string) => {
+    setInventoryFiles((prev) => prev.filter((f) => f.id !== id));
   }, []);
 
   const setLocation = useCallback((loc: GeoLocation | null) => {
@@ -190,6 +203,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setPersonalStyleCards,
         inventorySortMode,
         setInventorySortMode,
+        inventoryFiles,
+        addToInventory,
+        removeFromInventory,
         location,
         setLocation,
         setActiveFrameworkIds: setActiveFrameworkIdsBulk,
@@ -206,7 +222,7 @@ export function useWorkspace() {
 
 export async function extractFileContent(
   file: File
-): Promise<{ content: string | null; dataUrl: string | null; status: IngestedFile["status"] }> {
+): Promise<{ content: string | null; dataUrl: string | null; blobUrl: string | null; status: IngestedFile["status"]; wordCount: number; charCount: number }> {
   const textExtensions =
     /\.(txt|csv|tsv|json|xml|yaml|yml|toml|ini|cfg|conf|md|markdown|rst|tex|html|htm|css|scss|sass|js|jsx|ts|tsx|py|rb|go|rs|java|cpp|c|h|cs|php|swift|kt|dart|sql|sh|bash|zsh|fish|ps1|bat|r|m|pl|lua|ex|exs|erl|clj|hs|elm|ml|fs|vue|svelte|graphql|proto|tf|hcl)$/i;
 
@@ -225,13 +241,19 @@ export async function extractFileContent(
     textExtensions.test(file.name);
 
   const isImage = file.type.startsWith("image/");
+  const isVideo = file.type.startsWith("video/");
+  const isAudio = file.type.startsWith("audio/");
 
   if (isText) {
     return new Promise((resolve) => {
       const reader = new FileReader();
-      reader.onload = (e) =>
-        resolve({ content: e.target && e.target.result ? (e.target.result as string) : null, dataUrl: null, status: "ready" });
-      reader.onerror = () => resolve({ content: null, dataUrl: null, status: "unsupported" });
+      reader.onload = (e) => {
+        const content = e.target && e.target.result ? (e.target.result as string) : null;
+        const charCount = content ? content.length : 0;
+        const wordCount = content && content.trim() ? content.trim().split(/\s+/).length : 0;
+        resolve({ content, dataUrl: null, blobUrl: null, status: "ready", wordCount, charCount });
+      };
+      reader.onerror = () => resolve({ content: null, dataUrl: null, blobUrl: null, status: "unsupported", wordCount: 0, charCount: 0 });
       reader.readAsText(file);
     });
   }
@@ -239,12 +261,19 @@ export async function extractFileContent(
   if (isImage) {
     return new Promise((resolve) => {
       const reader = new FileReader();
-      reader.onload = (e) =>
-        resolve({ content: null, dataUrl: e.target && e.target.result ? (e.target.result as string) : null, status: "ready" });
-      reader.onerror = () => resolve({ content: null, dataUrl: null, status: "unsupported" });
+      reader.onload = (e) => {
+        const dataUrl = e.target && e.target.result ? (e.target.result as string) : null;
+        resolve({ content: null, dataUrl, blobUrl: null, status: "ready", wordCount: 0, charCount: 0 });
+      };
+      reader.onerror = () => resolve({ content: null, dataUrl: null, blobUrl: null, status: "unsupported", wordCount: 0, charCount: 0 });
       reader.readAsDataURL(file);
     });
   }
 
-  return { content: null, dataUrl: null, status: "unsupported" };
+  if (isVideo || isAudio) {
+    const blobUrl = URL.createObjectURL(file);
+    return { content: null, dataUrl: null, blobUrl, status: "ready", wordCount: 0, charCount: 0 };
+  }
+
+  return { content: null, dataUrl: null, blobUrl: null, status: "unsupported", wordCount: 0, charCount: 0 };
 }

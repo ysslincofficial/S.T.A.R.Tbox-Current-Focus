@@ -1,6 +1,10 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { ChevronDown, ChevronRight, X, Plus, Package, ShoppingBag, ArrowUpDown, CalendarDays, FileType2, Loader2, Sparkles } from "lucide-react";
-import { useWorkspace } from "./WorkspaceContext";
+import {
+  ChevronDown, ChevronRight, X, Plus, Package, ShoppingBag,
+  ArrowUpDown, CalendarDays, FileType2, Brain,
+  FileText, Image, Film, Music, File,
+} from "lucide-react";
+import { useWorkspace, type IngestedFile } from "./WorkspaceContext";
 
 export interface InventoryOption {
   id: string;
@@ -10,10 +14,9 @@ export interface InventoryOption {
 
 export const INVENTORY_OPTIONS: InventoryOption[] = [
   { id: "all-items",         label: "All Items",         description: "Your complete inventory — add anything and sort by name, date, or type." },
+  { id: "brainstorm-files",  label: "Brainstorm Files",  description: "Files sent directly from the Brainstorm panel — documents, images, video, audio, data." },
   { id: "marketplace-items", label: "Marketplace Items", description: "Products and listings from your Buy and Sell activity, catalogued as inventory." },
 ];
-
-// ── Item types ─────────────────────────────────────────────────────────────────
 
 type ItemType = "document" | "image" | "video" | "audio" | "product" | "file" | "note" | "link" | "other";
 type SortMode = "alpha" | "date" | "type";
@@ -51,7 +54,11 @@ function sortItems(items: InventoryItem[], mode: SortMode): InventoryItem[] {
   return copy;
 }
 
-// ── Sort toggle bar ────────────────────────────────────────────────────────────
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 function SortBar({ active, onChange }: { active: SortMode; onChange: (m: SortMode) => void }) {
   const opts: { id: SortMode; label: string; icon: React.ReactNode }[] = [
@@ -76,8 +83,6 @@ function SortBar({ active, onChange }: { active: SortMode; onChange: (m: SortMod
   );
 }
 
-// ── Single item row ────────────────────────────────────────────────────────────
-
 function ItemRow({ item, onRemove }: { item: InventoryItem; onRemove: () => void }) {
   const typeInfo = ITEM_TYPES.find((t) => t.id === item.type)!;
   const date = new Date(item.addedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -95,8 +100,6 @@ function ItemRow({ item, onRemove }: { item: InventoryItem; onRemove: () => void
     </div>
   );
 }
-
-// ── Add item form ──────────────────────────────────────────────────────────────
 
 function AddItemForm({ onAdd }: { onAdd: (item: Omit<InventoryItem, "id" | "addedAt">) => void }) {
   const [open, setOpen] = useState(false);
@@ -140,8 +143,6 @@ function AddItemForm({ onAdd }: { onAdd: (item: Omit<InventoryItem, "id" | "adde
   );
 }
 
-// ── All Items card ─────────────────────────────────────────────────────────────
-
 function AllItemsCard({
   isExpanded, onToggle, onRemove, autoIntegrate,
 }: {
@@ -153,26 +154,25 @@ function AllItemsCard({
 
   const effectiveSort: SortMode = autoIntegrate && inventorySortMode ? inventorySortMode : localSort;
 
+  const syncToWorkspace = useCallback((list: InventoryItem[]) => {
+    if (!list.length) { setIntegrationText("inventory-all", ""); return; }
+    const text = list.map((i) => `${i.name} [${i.type}]${i.tags ? ` — ${i.tags}` : ""}`).join("\n");
+    setIntegrationText("inventory-all", `Inventory Items\n${text}`);
+  }, [setIntegrationText]);
+
   const addItem = useCallback((item: Omit<InventoryItem, "id" | "addedAt">) => {
     setItems((prev) => {
       const next = [...prev, { ...item, id: crypto.randomUUID(), addedAt: Date.now() }];
       syncToWorkspace(next);
       return next;
     });
-  }, []);
+  }, [syncToWorkspace]);
 
   const removeItem = useCallback((id: string) => {
     setItems((prev) => { const next = prev.filter((i) => i.id !== id); syncToWorkspace(next); return next; });
-  }, []);
-
-  const syncToWorkspace = (list: InventoryItem[]) => {
-    if (!list.length) { setIntegrationText("inventory-all", ""); return; }
-    const text = list.map((i) => `${i.name} [${i.type}]${i.tags ? ` — ${i.tags}` : ""}`).join("\n");
-    setIntegrationText("inventory-all", `Inventory Items\n${text}`);
-  };
+  }, [syncToWorkspace]);
 
   const sorted = sortItems(items, effectiveSort);
-
   const sortLabel: Record<SortMode, string> = { alpha: "A–Z", date: "Date", type: "Type" };
 
   return (
@@ -203,18 +203,11 @@ function AllItemsCard({
           ) : (
             <SortBar active={localSort} onChange={setLocalSort} />
           )}
-
           <AddItemForm onAdd={addItem} />
-
           {items.length === 0 ? (
             <p className="text-[11px] text-gray-400 italic text-center py-2">No items yet — add your first item above.</p>
           ) : (
             <div>
-              {autoIntegrate && !inventorySortMode && (
-                <p className="text-[9px] text-gray-400 italic mb-2 leading-snug">
-                  Organizational recommendations will appear in the Recommendations panel as you interact with the system.
-                </p>
-              )}
               {sorted.map((item) => (
                 <ItemRow key={item.id} item={item} onRemove={() => removeItem(item.id)} />
               ))}
@@ -226,7 +219,159 @@ function AllItemsCard({
   );
 }
 
-// ── Marketplace Items card ─────────────────────────────────────────────────────
+function mimeToItemType(mimeType: string): ItemType {
+  if (mimeType.startsWith("image/")) return "image";
+  if (mimeType.startsWith("video/")) return "video";
+  if (mimeType.startsWith("audio/")) return "audio";
+  if (mimeType === "application/pdf" || mimeType.includes("word") || mimeType.includes("document")) return "document";
+  if (mimeType.startsWith("text/")) return "document";
+  return "file";
+}
+
+function fileTypeIcon(mimeType: string): React.ReactNode {
+  if (mimeType.startsWith("image/")) return <Image size={11} className="text-purple-400 shrink-0" />;
+  if (mimeType.startsWith("video/")) return <Film size={11} className="text-blue-400 shrink-0" />;
+  if (mimeType.startsWith("audio/")) return <Music size={11} className="text-pink-400 shrink-0" />;
+  if (mimeType.startsWith("text/") || mimeType.includes("document") || mimeType === "application/pdf")
+    return <FileText size={11} className="text-gray-400 shrink-0" />;
+  return <File size={11} className="text-gray-400 shrink-0" />;
+}
+
+function BrainstormFilesCard({
+  isExpanded, onToggle, onRemove,
+}: {
+  isExpanded: boolean; onToggle: () => void; onRemove: () => void;
+}) {
+  const { inventoryFiles, removeFromInventory, setIntegrationText } = useWorkspace();
+  const [sort, setSort] = useState<SortMode>("date");
+  const [previewId, setPreviewId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!inventoryFiles.length) { setIntegrationText("inventory-brainstorm", ""); return; }
+    const text = inventoryFiles.map((f) => {
+      const parts = [`${f.name} [${mimeToItemType(f.mimeType)}] — ${formatSize(f.size)}`];
+      if (f.wordCount > 0) parts.push(`${f.wordCount.toLocaleString()} words, ${f.charCount.toLocaleString()} chars`);
+      if (f.content) parts.push(`Content: ${f.content.slice(0, 500)}${f.content.length > 500 ? "…" : ""}`);
+      return parts.join(" | ");
+    }).join("\n");
+    setIntegrationText("inventory-brainstorm", `Brainstorm Files in Inventory:\n${text}`);
+  }, [inventoryFiles, setIntegrationText]);
+
+  const asInventoryItems: InventoryItem[] = inventoryFiles.map((f) => ({
+    id: f.id,
+    name: f.name,
+    type: mimeToItemType(f.mimeType),
+    addedAt: Date.now(),
+    tags: [formatSize(f.size), f.wordCount > 0 ? `${f.wordCount.toLocaleString()} words` : ""].filter(Boolean).join(" · "),
+  }));
+
+  const sorted = sortItems(asInventoryItems, sort);
+
+  return (
+    <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
+      <div className="flex items-center px-3 py-2">
+        <button onClick={onToggle} className="flex items-center gap-1.5 flex-1 text-left">
+          {isExpanded ? <ChevronDown size={13} className="text-gray-400 shrink-0" /> : <ChevronRight size={13} className="text-gray-400 shrink-0" />}
+          <Brain size={11} className="text-[#6aaa1e] shrink-0" />
+          <span className="text-xs font-semibold text-gray-800">Brainstorm Files</span>
+          {inventoryFiles.length > 0 && (
+            <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-[#8dc63f] text-black rounded-full leading-none">
+              {inventoryFiles.length}
+            </span>
+          )}
+        </button>
+        <button onClick={onRemove} className="ml-2 text-gray-300 hover:text-gray-500 transition-colors shrink-0"><X size={12} /></button>
+      </div>
+
+      {isExpanded && (
+        <div className="border-t border-gray-100 px-3 pb-3 pt-2">
+          {inventoryFiles.length === 0 ? (
+            <div className="py-4 text-center">
+              <Brain size={20} className="text-gray-200 mx-auto mb-2" />
+              <p className="text-[11px] text-gray-400 leading-relaxed">
+                No files yet. Open Brainstorm → Files and click <span className="font-medium text-gray-500">→ Inv.</span> on any file to send it here.
+              </p>
+            </div>
+          ) : (
+            <>
+              <SortBar active={sort} onChange={setSort} />
+              <div className="space-y-0">
+                {sorted.map((item) => {
+                  const file = inventoryFiles.find((f) => f.id === item.id)!;
+                  const isOpen = previewId === item.id;
+                  return (
+                    <div key={item.id} className="border border-gray-100 rounded-md mb-1.5 overflow-hidden">
+                      <div className="flex items-center gap-2 py-1.5 px-2 hover:bg-gray-50 group">
+                        <button
+                          onClick={() => setPreviewId(isOpen ? null : item.id)}
+                          className={`shrink-0 ${file.content || file.dataUrl || file.blobUrl ? "cursor-pointer" : "cursor-default"}`}
+                        >
+                          {isOpen
+                            ? <ChevronDown size={11} className="text-gray-400" />
+                            : <ChevronRight size={11} className="text-gray-400" />}
+                        </button>
+                        {fileTypeIcon(file.mimeType)}
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[11px] font-medium text-gray-800 truncate">{file.name}</p>
+                          <p className="text-[9px] text-gray-400">
+                            {formatSize(file.size)}
+                            {file.wordCount > 0 && ` · ${file.wordCount.toLocaleString()} words`}
+                          </p>
+                        </div>
+                        <span className="text-[9px] px-1.5 py-0.5 bg-[#f0f8e8] text-[#6aaa1e] rounded font-medium shrink-0">
+                          {mimeToItemType(file.mimeType)}
+                        </span>
+                        <button
+                          onClick={() => removeFromInventory(item.id)}
+                          className="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-gray-500 shrink-0 transition-all"
+                        >
+                          <X size={10} />
+                        </button>
+                      </div>
+
+                      {isOpen && (
+                        <div className="border-t border-gray-100 bg-gray-50">
+                          {file.blobUrl && file.mimeType.startsWith("video/") && (
+                            <div className="p-2">
+                              <video controls src={file.blobUrl} className="w-full rounded bg-black max-h-48" />
+                            </div>
+                          )}
+                          {file.blobUrl && file.mimeType.startsWith("audio/") && (
+                            <div className="p-2">
+                              <audio controls src={file.blobUrl} className="w-full" />
+                            </div>
+                          )}
+                          {file.dataUrl && file.mimeType.startsWith("image/") && (
+                            <div className="p-2">
+                              <img src={file.dataUrl} alt={file.name} className="w-full rounded object-contain max-h-48 bg-white border border-gray-100" />
+                            </div>
+                          )}
+                          {file.content && (
+                            <div className="p-2">
+                              <div className="flex items-center justify-between mb-1">
+                                <span className="text-[9px] text-gray-400">{file.wordCount.toLocaleString()} words · {file.charCount.toLocaleString()} chars</span>
+                                <span className="text-[9px] font-semibold text-[#6aaa1e]">✓ Fully registered</span>
+                              </div>
+                              <div className="max-h-40 overflow-auto border border-gray-200 rounded bg-white">
+                                <pre className="p-2 text-[10px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed font-mono">
+                                  {file.content}
+                                </pre>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function MarketplaceItemsCard({
   isExpanded, onToggle, onRemove,
@@ -236,10 +381,9 @@ function MarketplaceItemsCard({
   const { integrationTexts } = useWorkspace();
   const [sort, setSort] = useState<SortMode>("alpha");
 
-  const marketplaceText = integrationTexts["marketplace-sell"] ?? "";
+  const marketplaceText = integrationTexts["marketplace-sell"] || "";
   const hasItems = marketplaceText.trim().length > 0;
 
-  const [generating, setGenerating] = useState(false);
   const [items, setItems] = useState<InventoryItem[]>([]);
   const parsedRef = useRef(false);
 
@@ -258,7 +402,6 @@ function MarketplaceItemsCard({
   }, [marketplaceText, hasItems]);
 
   const sorted = sortItems(items, sort);
-  void generating; void setGenerating;
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
@@ -293,8 +436,6 @@ function MarketplaceItemsCard({
     </div>
   );
 }
-
-// ── AI Org Recommendation (auto-integrate) ─────────────────────────────────────
 
 export function useInventoryOrgSuggest(autoIntegrate: boolean) {
   const { fullText, activeFrameworkIds, setInventorySortMode, setIntegrationText } = useWorkspace();
@@ -331,7 +472,7 @@ export function useInventoryOrgSuggest(autoIntegrate: boolean) {
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         const parts = buffer.split("\n\n");
-        buffer = parts.pop() ?? "";
+        buffer = parts.pop() || "";
         for (const part of parts) {
           if (!part.startsWith("data: ")) continue;
           try {
@@ -339,7 +480,7 @@ export function useInventoryOrgSuggest(autoIntegrate: boolean) {
             if (data.chunk) full += data.chunk;
             if (data.done) {
               const modeMatch = full.match(/\b(alpha|date|type)\b/i);
-              const suggestedMode = (modeMatch?.[1]?.toLowerCase() as SortMode) ?? "alpha";
+              const suggestedMode = (modeMatch?.[1]?.toLowerCase() as SortMode) || "alpha";
               setRecommendation({ mode: suggestedMode, reasoning: full.trim() });
               setIntegrationText("inventory-org", `Organizational recommendation: ${full.trim().slice(0, 300)}`);
             }
@@ -352,14 +493,14 @@ export function useInventoryOrgSuggest(autoIntegrate: boolean) {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [fullText, activeFrameworkIds]);
+  }, [fullText, activeFrameworkIds, setInventorySortMode, setIntegrationText]);
 
   useEffect(() => {
     if (!autoIntegrate || !fullText.trim()) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(generate, 3000);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [autoIntegrate, fullText]);
+  }, [autoIntegrate, fullText, generate]);
 
   const apply = useCallback(() => {
     if (recommendation) setInventorySortMode(recommendation.mode);
@@ -367,8 +508,6 @@ export function useInventoryOrgSuggest(autoIntegrate: boolean) {
 
   return { loading, recommendation, generate, apply };
 }
-
-// ── Dispatcher ─────────────────────────────────────────────────────────────────
 
 export function InventoryAccordionCard({
   option, isExpanded, onToggle, onRemove, autoIntegrate,
@@ -381,6 +520,9 @@ export function InventoryAccordionCard({
 }) {
   if (option.id === "all-items") {
     return <AllItemsCard isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove} autoIntegrate={autoIntegrate} />;
+  }
+  if (option.id === "brainstorm-files") {
+    return <BrainstormFilesCard isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove} />;
   }
   if (option.id === "marketplace-items") {
     return <MarketplaceItemsCard isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove} />;
