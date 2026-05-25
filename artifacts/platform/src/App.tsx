@@ -446,7 +446,17 @@ export default function App() {
 
 function AppInner() {
   const [openPanels, setOpenPanels] = useState<PanelState[]>([]);
+  const [globalAutoIntegrate, setGlobalAutoIntegrate] = useState(false);
   const { location, setLocation } = useWorkspace();
+
+  const toggleGlobalAutoIntegrate = useCallback(() => {
+    setGlobalAutoIntegrate((prev) => {
+      const next = !prev;
+      setOpenPanels((panels) => panels.map((p) => ({ ...p, autoIntegrate: next })));
+      return next;
+    });
+  }, []);
+
   const [locationInput, setLocationInput] = useState("");
   const [locationLoading, setLocationLoading] = useState(false);
 
@@ -521,7 +531,7 @@ function AppInner() {
         toolName,
         optionsOpen: false,
         checkedItems: [],
-        autoIntegrate: false,
+        autoIntegrate: globalAutoIntegrate,
         expandedCards: [],
       }];
     });
@@ -565,6 +575,16 @@ function AppInner() {
             <span className="text-sm font-semibold text-gray-800">Your Workspace</span>
           </div>
           <div className="flex items-center gap-1.5">
+            <button
+              onClick={toggleGlobalAutoIntegrate}
+              title={globalAutoIntegrate ? "Auto-integrate on — click to disable" : "Auto-integrate off — click to enable"}
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-xs border rounded transition-colors ${globalAutoIntegrate ? "border-[#8dc63f] bg-[#f0f8e8] text-[#4a7a10]" : "border-gray-200 text-gray-500 hover:bg-gray-50"}`}
+            >
+              <span className={`relative inline-flex h-3.5 w-6 items-center rounded-full transition-colors shrink-0 ${globalAutoIntegrate ? "bg-[#8dc63f]" : "bg-gray-300"}`}>
+                <span className={`inline-block h-2.5 w-2.5 transform rounded-full bg-white shadow transition-transform ${globalAutoIntegrate ? "translate-x-3" : "translate-x-0.5"}`} />
+              </span>
+              Auto-integrate
+            </button>
             <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 text-gray-600">
               <RefreshCw size={11} className="text-blue-500" /> Syncing...
             </button>
