@@ -55,12 +55,17 @@ Each card has this shape:
 
 Return between 3 and 6 cards. Each card should surface a genuinely different insight — not repetitions of the same point.`;
 
+  // Keep well within Groq free-tier limits (12 000 TPM total = input + output).
+  // System prompt ≈ 200 tokens, framework instruction ≈ 100, content budget ≈ 2 500 tokens
+  // (~3 500 chars), max output 1 500 tokens → total request ≈ 4 300 tokens.
+  const truncatedContent = content.slice(0, 3500);
+
   const userPrompt = `Framework: ${framework}
 Framework instruction: ${frameworkInstruction}
-${context ? `Additional context: ${context}` : ""}
+${context ? `Additional context: ${context.slice(0, 500)}` : ""}
 
 Content to analyse:
-${content}
+${truncatedContent}
 
 Return the insight cards as a JSON array.`;
 
@@ -71,7 +76,7 @@ Return the insight cards as a JSON array.`;
 
     const stream = await openai.chat.completions.create({
       model: "llama-3.3-70b-versatile",
-      max_completion_tokens: 8192,
+      max_completion_tokens: 1500,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },

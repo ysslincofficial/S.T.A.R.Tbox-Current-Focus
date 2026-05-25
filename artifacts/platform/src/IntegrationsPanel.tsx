@@ -66,6 +66,15 @@ export function IntegrationAccordionCard({
   // Full corpus from Document Store + any typed notes
   const storeCorpus = [documentCorpus, notes.trim()].filter(Boolean).join("\n\n");
 
+  // Stagger each card's trigger so they don't all fire simultaneously.
+  // Pulse fires first at base delay; each subsequent card waits an extra 2 s.
+  // Content is truncated to ~2 000 chars to stay well within Groq's TPM limit.
+  const cardIndex = INTEGRATION_OPTIONS.findIndex((o) => o.id === option.id);
+  const BASE_DELAY = 1800;
+  const STAGGER = 2000;
+  const triggerDelay = BASE_DELAY + cardIndex * STAGGER;
+  const CONTENT_LIMIT = 2000;
+
   useEffect(() => {
     if (!autoIntegrate) return;
     if (!storeCorpus.trim()) return;
@@ -73,6 +82,7 @@ export function IntegrationAccordionCard({
 
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(async () => {
+
       if (abortRef.current) abortRef.current.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -86,7 +96,7 @@ export function IntegrationAccordionCard({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            content: storeCorpus,
+            content: storeCorpus.slice(0, CONTENT_LIMIT),
             sourceType: option.id,
             sourceName: option.label,
           }),
@@ -123,12 +133,12 @@ export function IntegrationAccordionCard({
       } finally {
         setLoading(false);
       }
-    }, 1800);
+    }, triggerDelay);
 
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [autoIntegrate, storeCorpus, option.id, option.label, setIntegrationText]);
+  }, [autoIntegrate, storeCorpus, option.id, option.label, setIntegrationText, triggerDelay]);
 
   const totalDocWords = documentEntries.reduce((s, e) => s + e.wordCount, 0);
 

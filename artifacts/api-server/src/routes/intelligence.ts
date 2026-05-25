@@ -53,7 +53,7 @@ Generate live ${sourceName} intelligence findings relevant to this content.`;
 
     const stream = await openai.chat.completions.create({
       model: "llama-3.3-70b-versatile",
-      max_completion_tokens: 1500,
+      max_completion_tokens: 800,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
