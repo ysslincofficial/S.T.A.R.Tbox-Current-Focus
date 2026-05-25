@@ -8,11 +8,12 @@ export interface RecommendationOption {
 }
 
 export const RECOMMENDATION_OPTIONS: RecommendationOption[] = [
-  { id: "quick-wins",  label: "Quick Wins",       content: "High-impact, low-effort actions you can act on immediately." },
-  { id: "strategic",   label: "Strategic Moves",  content: "Longer-horizon decisions that reshape your competitive position." },
-  { id: "priority",    label: "Priority Actions", content: "The most important next steps ranked by impact." },
-  { id: "next-steps",  label: "Next Steps",       content: "A clear, sequential list of what happens after this session." },
-  { id: "roadmap",     label: "Roadmap Items",    content: "Initiatives to add to your product or strategic roadmap." },
+  { id: "quick-wins",   label: "Quick Wins",       content: "High-impact, low-effort actions you can act on immediately." },
+  { id: "strategic",    label: "Strategic Moves",  content: "Longer-horizon decisions that reshape your competitive position." },
+  { id: "priority",     label: "Priority Actions", content: "The most important next steps ranked by impact." },
+  { id: "next-steps",   label: "Next Steps",       content: "A clear, sequential list of what happens after this session." },
+  { id: "roadmap",      label: "Roadmap Items",    content: "Initiatives to add to your product or strategic roadmap." },
+  { id: "launch-plan",  label: "Launch Plan",      content: "A phased plan for bringing your idea, product, or initiative to market." },
 ];
 
 function EmptyPipelineNote({ description }: { description: string }) {
@@ -115,6 +116,41 @@ function CardBody({ optionId, description }: { optionId: string; description: st
             {card.tension && (
               <p className="text-[10px] text-amber-500 italic mt-1 leading-snug">{card.tension}</p>
             )}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (optionId === "launch-plan") {
+    const phases = [
+      { label: "Phase 1 — Prepare", color: "#6366f1", cards: insightCards.slice(0, Math.ceil(insightCards.length / 3)) },
+      { label: "Phase 2 — Launch",  color: "#8dc63f", cards: insightCards.slice(Math.ceil(insightCards.length / 3), Math.ceil(insightCards.length * 2 / 3)) },
+      { label: "Phase 3 — Scale",   color: "#f59e0b", cards: insightCards.slice(Math.ceil(insightCards.length * 2 / 3)) },
+    ];
+    return (
+      <div className="space-y-3">
+        {phases.map((phase) => (
+          <div key={phase.label}>
+            <div className="flex items-center gap-1.5 mb-1.5">
+              <div className="h-px flex-1" style={{ backgroundColor: phase.color + "40" }} />
+              <span className="text-[9px] font-bold uppercase tracking-wider" style={{ color: phase.color }}>{phase.label}</span>
+              <div className="h-px flex-1" style={{ backgroundColor: phase.color + "40" }} />
+            </div>
+            {phase.cards.length === 0 && (
+              <p className="text-[10px] text-gray-300 text-center italic">—</p>
+            )}
+            <div className="space-y-1">
+              {phase.cards.map((card, i) => (
+                <div key={card.id} className="flex gap-2 items-start p-1.5 rounded" style={{ backgroundColor: phase.color + "08" }}>
+                  <span className="text-[9px] font-bold shrink-0 mt-0.5" style={{ color: phase.color }}>{i + 1}.</span>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold text-gray-800 leading-snug">{card.action}</p>
+                    <p className="text-[9px] text-gray-400 mt-0.5 leading-snug">{card.lens}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         ))}
       </div>

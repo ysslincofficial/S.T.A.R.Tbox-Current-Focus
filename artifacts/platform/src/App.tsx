@@ -11,6 +11,7 @@ import { IntegrationAccordionCard, INTEGRATION_OPTIONS } from "./IntegrationsPan
 import { EcosystemAccordionCard, ECOSYSTEM_CARDS } from "./EcosystemPanel";
 import { RecommendationsAccordionCard, RECOMMENDATION_OPTIONS } from "./RecommendationsPanel";
 import { DesignPanelContainer, DESIGN_OPTIONS } from "./DesignPanel";
+import { MarketplaceAccordionCard, MARKETPLACE_OPTIONS } from "./MarketplacePanel";
 import { GenerateCard } from "./SynthesizePanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 
@@ -66,15 +67,9 @@ const TOOLS = [
     options: DESIGN_OPTIONS.map((o) => ({ id: o.id, label: o.label, action: "", content: o.description })),
   },
   {
-    name: "Marketplace", icon: ShoppingBag,
-    description: "Manage listings, pricing, and go-to-market planning.",
-    options: [
-      { id: "listings",             label: "Listings",            action: "Add Listing",  content: "Create and manage the products or services you offer." },
-      { id: "pricing",              label: "Pricing Strategy",    action: "Model Pricing",content: "Model and optimise how you price for different segments." },
-      { id: "competitor-analysis",  label: "Competitor Analysis", action: "Analyse",      content: "Benchmark your offer against what the market already provides." },
-      { id: "demand",               label: "Demand Signals",      action: "Track Signals",content: "Monitor indicators that tell you what buyers are looking for." },
-      { id: "launch",               label: "Launch Plan",         action: "Plan Launch",  content: "Coordinate all the steps needed to bring something new to market." },
-    ],
+    name: "Marketplace", icon: ShoppingBag, customCard: "marketplace",
+    description: "A Buy and Sell Marketplace connected to your workspace.",
+    options: MARKETPLACE_OPTIONS.map((o) => ({ id: o.id, label: o.label, action: "", content: o.description })),
   },
   {
     name: "Inventory", icon: Package,
@@ -247,6 +242,7 @@ function ToolWindow({
   const isEcosystem = "customCard" in tool && tool.customCard === "ecosystem";
   const isRecommendations = "customCard" in tool && tool.customCard === "recommendations";
   const isDesign = "customCard" in tool && tool.customCard === "design";
+  const isMarketplace = "customCard" in tool && tool.customCard === "marketplace";
   const isSynthesize = tool.name === "Synthesize";
 
   return (
@@ -360,6 +356,20 @@ function ToolWindow({
                       isExpanded={panel.expandedCards.includes(opt.id)}
                       onToggle={() => onToggleCard(opt.id)}
                       onRemove={() => onRemoveCard(opt.id)}
+                    />
+                  );
+                }
+                if (isMarketplace) {
+                  const option = MARKETPLACE_OPTIONS.find((o) => o.id === opt.id);
+                  if (!option) return null;
+                  return (
+                    <MarketplaceAccordionCard
+                      key={opt.id}
+                      option={option}
+                      isExpanded={panel.expandedCards.includes(opt.id)}
+                      onToggle={() => onToggleCard(opt.id)}
+                      onRemove={() => onRemoveCard(opt.id)}
+                      autoIntegrate={panel.autoIntegrate}
                     />
                   );
                 }
