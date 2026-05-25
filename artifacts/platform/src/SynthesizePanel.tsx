@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import {
   ChevronDown, ChevronRight, X,
-  Sparkles, Loader2, AlertCircle, RefreshCw, Zap,
+  AlertCircle, Zap,
 } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 import type { InsightCard } from "./WorkspaceContext";
@@ -170,26 +170,9 @@ export function GenerateCard({
         <div className="border-t border-gray-100 px-3 pb-3 pt-2">
           {!hasContent && !loading && (
             <p className="text-[11px] text-gray-400 italic mb-3 leading-relaxed">
-              Add files or notes in the Brainstorm panel, then generate — or enable Auto Integrate to update automatically.
+              Add files or notes in the Brainstorm panel to generate insights automatically.
             </p>
           )}
-
-          <button
-            onClick={runGenerate}
-            disabled={!canRun}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors mb-3 ${
-              canRun
-                ? "bg-[#8dc63f] hover:bg-[#7ab535] text-black"
-                : "bg-gray-100 text-gray-400 cursor-not-allowed"
-            }`}
-          >
-            {loading
-              ? <Loader2 size={11} className="animate-spin" />
-              : cards.length > 0
-              ? <RefreshCw size={11} />
-              : <Sparkles size={11} />}
-            {loading ? "Generating…" : cards.length > 0 ? "Re-generate" : "Generate"}
-          </button>
 
           {error && (
             <div className="flex items-start gap-1.5 mb-3 p-2 bg-red-50 rounded-md">

@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
-import { ChevronDown, ChevronRight, X, Sparkles, Check, MapPin } from "lucide-react";
+import { ChevronDown, ChevronRight, X, Check, MapPin } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 import type { InventorySortMode, InsightCard } from "./WorkspaceContext";
 
@@ -82,60 +82,40 @@ function OrgStructureBody({ description }: { description: string }) {
     setResult(null);
   };
 
+  useEffect(() => {
+    if (!fullText.trim()) return;
+    generate();
+  }, [generate]);
+
+  useEffect(() => {
+    if (!result) return;
+    apply();
+  }, [result]);
+
   if (!fullText.trim()) {
     return <p className="text-[11px] text-gray-400 leading-relaxed">{description}</p>;
   }
 
+  if (!result) {
+    return <p className="text-[11px] text-gray-400 italic leading-relaxed">Analysing structure…</p>;
+  }
+
   return (
     <div className="space-y-3">
-      <button
-        onClick={generate}
-        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors bg-[#8dc63f] hover:bg-[#7ab535] text-black"
-      >
-        <Sparkles size={11} />
-        Analyse Structure
-      </button>
-
-      {result && (
-        <div className="border border-gray-200 rounded-lg p-3 space-y-3">
-          <p className="text-[11px] text-gray-700 leading-relaxed">{result.reasoning}</p>
-          <div className="border-t border-gray-100 pt-3 space-y-2">
-            <p className="text-[9px] font-bold uppercase tracking-wider text-gray-400">Recommended structure</p>
-            <div className="flex items-center gap-2 p-2 rounded-md bg-gray-50">
-              <span className="text-[14px]">{SORT_META[result.mode]?.icon}</span>
-              <span className="text-[11px] font-semibold text-gray-800">{SORT_META[result.mode]?.label}</span>
-            </div>
-            {!applied ? (
-              <button
-                onClick={apply}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors w-full justify-center"
-              >
-                Apply to Inventory
-              </button>
-            ) : (
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#f0f8e8] text-[#4a8a10] rounded-md border border-[#c8e89a]">
-                  <Check size={11} />
-                  Applied — Inventory is now sorted {SORT_META[result.mode]?.label}
-                </div>
-                <button onClick={reset} className="text-[10px] text-gray-400 hover:text-gray-600 transition-colors w-full text-center">
-                  Reset to manual sorting
-                </button>
-              </div>
-            )}
+      <div className="border border-gray-200 rounded-lg p-3 space-y-3">
+        <p className="text-[11px] text-gray-700 leading-relaxed">{result.reasoning}</p>
+        <div className="border-t border-gray-100 pt-3 space-y-2">
+          <p className="text-[9px] font-bold uppercase tracking-wider text-gray-400">Recommended structure</p>
+          <div className="flex items-center gap-2 p-2 rounded-md bg-gray-50">
+            <span className="text-[14px]">{SORT_META[result.mode]?.icon}</span>
+            <span className="text-[11px] font-semibold text-gray-800">{SORT_META[result.mode]?.label}</span>
+          </div>
+          <div className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#f0f8e8] text-[#4a8a10] rounded-md border border-[#c8e89a]">
+            <Check size={11} />
+            Applied — Inventory is now sorted {SORT_META[result.mode]?.label}
           </div>
         </div>
-      )}
-
-      {inventorySortMode && !result && (
-        <div className="flex items-center justify-between p-2 rounded-md bg-[#f0f8e8] border border-[#c8e89a]">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px]">{SORT_META[inventorySortMode]?.icon}</span>
-            <span className="text-[10px] font-semibold text-[#4a8a10]">Active: {SORT_META[inventorySortMode]?.label}</span>
-          </div>
-          <button onClick={reset} className="text-[9px] text-gray-400 hover:text-gray-600 transition-colors">Reset</button>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

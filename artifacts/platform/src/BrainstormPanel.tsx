@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useId } from "react";
 import {
   ChevronDown, ChevronRight, X, Upload,
-  FileText, PenLine, CheckCircle2, Loader2, PackagePlus, Info,
+  FileText, PenLine, CheckCircle2, Loader2, Info,
 } from "lucide-react";
 import { useWorkspace, extractFileContent, type IngestedFile } from "./WorkspaceContext";
 
@@ -141,13 +141,9 @@ function FileContent({ file }: { file: IngestedFile }) {
 function FileCard({
   file,
   onRemove,
-  onSendToInventory,
-  inventorySent,
 }: {
   file: IngestedFile;
   onRemove: () => void;
-  onSendToInventory: () => void;
-  inventorySent: boolean;
 }) {
   // Default open so content is immediately visible
   const [open, setOpen] = useState(true);
@@ -196,22 +192,6 @@ function FileCard({
           {file.status === "ready" && <CheckCircle2 size={11} className="text-[#8dc63f]" />}
           {file.status === "info" && <Info size={11} className="text-blue-400" aria-label="Metadata registered" />}
 
-          {isReady && (
-            <button
-              onClick={onSendToInventory}
-              disabled={inventorySent}
-              title={inventorySent ? "Already in Inventory" : "Send to Inventory"}
-              className={`opacity-0 group-hover:opacity-100 flex items-center gap-0.5 px-1.5 py-0.5 text-[9px] font-medium rounded border transition-all
-                ${inventorySent
-                  ? "opacity-100 bg-[#f0f8e8] text-[#6aaa1e] border-[#c8e89a]"
-                  : "bg-white text-gray-500 border-gray-200 hover:bg-[#f0f8e8] hover:text-[#4a7a10] hover:border-[#c8e89a]"
-                }`}
-            >
-              <PackagePlus size={9} />
-              {inventorySent ? "In Inv." : "→ Inv."}
-            </button>
-          )}
-
           <button onClick={onRemove} className="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-gray-500 transition-opacity">
             <X size={11} />
           </button>
@@ -248,7 +228,7 @@ function FilesCard({
   onToggle: () => void;
   onRemove: () => void;
 }) {
-  const { ingestedFiles, addFile, removeFile, addToInventory, inventoryFiles } = useWorkspace();
+  const { ingestedFiles, addFile, removeFile } = useWorkspace();
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const uid = useId();
@@ -257,7 +237,6 @@ function FilesCard({
   const readyFiles = allFiles.filter((f) => f.status === "ready" || f.status === "info");
   const totalWords = readyFiles.reduce((sum, f) => sum + f.wordCount, 0);
   const totalChars = readyFiles.reduce((sum, f) => sum + f.charCount, 0);
-  const inventoryIds = new Set(inventoryFiles.map((f) => f.id));
 
   const processFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -381,8 +360,6 @@ function FilesCard({
                   key={file.id}
                   file={file}
                   onRemove={() => removeFile(file.id)}
-                  onSendToInventory={() => addToInventory(file)}
-                  inventorySent={inventoryIds.has(file.id)}
                 />
               ))}
             </div>
@@ -434,14 +411,9 @@ function NotesCard({
             className="w-full h-40 text-[11px] text-gray-700 placeholder-gray-300 resize-none border border-gray-200 rounded-md px-2.5 py-2 leading-relaxed focus:outline-none focus:border-[#8dc63f] transition-colors"
           />
           {notes.trim() && (
-            <div className="flex items-center justify-between mt-1.5">
-              <div className="flex items-center gap-2">
-                <span className="text-[9px] text-gray-400">{wordCount.toLocaleString()} words</span>
-                <span className="text-[9px] text-gray-400">{notes.length.toLocaleString()} chars</span>
-              </div>
-              <button onClick={() => setNotes("")} className="text-[9px] text-gray-400 hover:text-gray-600 transition-colors">
-                Clear
-              </button>
+            <div className="flex items-center gap-2 mt-1.5">
+              <span className="text-[9px] text-gray-400">{wordCount.toLocaleString()} words</span>
+              <span className="text-[9px] text-gray-400">{notes.length.toLocaleString()} chars</span>
             </div>
           )}
         </div>

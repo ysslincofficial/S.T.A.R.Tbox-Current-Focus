@@ -240,12 +240,7 @@ function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove,
                 : "Start a new session to enable auto-integration for this card."}
             </p>
           ) : (
-            <>
-              <button className="mb-2.5 px-3 py-1 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors">
-                {action}
-              </button>
-              <p className="text-xs text-gray-500 leading-relaxed">{content}</p>
-            </>
+            <p className="text-xs text-gray-500 leading-relaxed">{content}</p>
           )}
         </div>
       )}

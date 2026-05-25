@@ -203,9 +203,8 @@ function AllItemsCard({
           ) : (
             <SortBar active={localSort} onChange={setLocalSort} />
           )}
-          <AddItemForm onAdd={addItem} />
           {items.length === 0 ? (
-            <p className="text-[11px] text-gray-400 italic text-center py-2">No items yet — add your first item above.</p>
+            <p className="text-[11px] text-gray-400 italic text-center py-2">No items yet.</p>
           ) : (
             <div>
               {sorted.map((item) => (

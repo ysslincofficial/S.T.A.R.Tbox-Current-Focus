@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
-import { ChevronDown, ChevronRight, X, Sparkles, RefreshCw, Zap } from "lucide-react";
+import { ChevronDown, ChevronRight, X, Zap } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 import type { PersonalStyleCard, GeoLocation } from "./WorkspaceContext";
 import { FRAMEWORK_REGIONS } from "./FrameworkPanel";
@@ -432,19 +432,6 @@ function DesignAccordionCard({
           {!hasContent && (
             <p className="text-[11px] text-gray-400 italic mb-3 leading-relaxed">{option.description}</p>
           )}
-
-          <button
-            onClick={generate}
-            disabled={!hasContent}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors mb-3 ${
-              hasContent
-                ? "bg-[#8dc63f] hover:bg-[#7ab535] text-black"
-                : "bg-gray-100 text-gray-400 cursor-not-allowed"
-            }`}
-          >
-            {hasCards ? <RefreshCw size={11} /> : <Sparkles size={11} />}
-            {hasCards ? "Re-generate" : "Generate"}
-          </button>
 
           {hasCards && (
             <div>
