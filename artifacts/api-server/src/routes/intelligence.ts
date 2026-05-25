@@ -14,6 +14,7 @@ const SOURCE_PROMPTS: Record<string, string> = {
   webhooks: "Identify real-time event signals — triggers, state changes, notifications, and system events that are occurring in systems relevant to this content.",
   "data-sync": "Surface data-layer intelligence — records, patterns, metrics, and synced information from external systems relevant to this content.",
   auth: "Identify access patterns, identity signals, and stakeholder information relevant to this content.",
+  "org-structure": `Analyse the workspace content — including what frameworks this person uses, how they think, what they store, and how they interact with information — and recommend exactly ONE of the following three organizational sort modes for their inventory: 'alpha' (A-Z alphabetical), 'date' (chronological, newest first), or 'type' (grouped by file/item type). You MUST include the exact word 'alpha', 'date', or 'type' in lowercase in your response. Explain in 2-3 sentences why this specific mode fits how this person processes and organizes their world, referencing their actual content and active frameworks. Be specific and personal — not generic.`,
 };
 
 router.post("/integrate", async (req, res) => {

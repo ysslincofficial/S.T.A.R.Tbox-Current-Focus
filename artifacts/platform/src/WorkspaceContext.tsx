@@ -28,6 +28,8 @@ export interface PersonalStyleCard {
   signals: string[];
 }
 
+export type InventorySortMode = "alpha" | "date" | "type";
+
 interface WorkspaceContextValue {
   // Brainstorm
   ingestedFiles: IngestedFile[];
@@ -48,6 +50,9 @@ interface WorkspaceContextValue {
   // Design intelligence
   personalStyleCards: PersonalStyleCard[];
   setPersonalStyleCards: (cards: PersonalStyleCard[]) => void;
+  // Inventory
+  inventorySortMode: InventorySortMode | null;
+  setInventorySortMode: (mode: InventorySortMode | null) => void;
   // Derived
   brainstormText: string;
   fullText: string;
@@ -70,6 +75,8 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   setInsightCards: () => {},
   personalStyleCards: [],
   setPersonalStyleCards: () => {},
+  inventorySortMode: null,
+  setInventorySortMode: () => {},
   brainstormText: "",
   fullText: "",
   brainstormWordCount: 0,
@@ -83,6 +90,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [activeFrameworkIds, setActiveFrameworkIds] = useState<string[]>([]);
   const [insightCards, setInsightCardsState] = useState<InsightCard[]>([]);
   const [personalStyleCards, setPersonalStyleCardsState] = useState<PersonalStyleCard[]>([]);
+  const [inventorySortMode, setInventorySortModeState] = useState<InventorySortMode | null>(null);
 
   const addFile = useCallback((file: IngestedFile) => {
     setIngestedFiles((prev) => {
@@ -116,6 +124,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const setPersonalStyleCards = useCallback((cards: PersonalStyleCard[]) => {
     setPersonalStyleCardsState(cards);
+  }, []);
+
+  const setInventorySortMode = useCallback((mode: InventorySortMode | null) => {
+    setInventorySortModeState(mode);
   }, []);
 
   const fileParts = ingestedFiles
@@ -154,6 +166,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setInsightCards,
         personalStyleCards,
         setPersonalStyleCards,
+        inventorySortMode,
+        setInventorySortMode,
         setActiveFrameworkIds: setActiveFrameworkIdsBulk,
       }}
     >

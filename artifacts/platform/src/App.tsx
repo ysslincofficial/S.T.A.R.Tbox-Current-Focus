@@ -12,6 +12,7 @@ import { EcosystemAccordionCard, ECOSYSTEM_CARDS } from "./EcosystemPanel";
 import { RecommendationsAccordionCard, RECOMMENDATION_OPTIONS } from "./RecommendationsPanel";
 import { DesignPanelContainer, DESIGN_OPTIONS } from "./DesignPanel";
 import { MarketplaceAccordionCard, MARKETPLACE_OPTIONS } from "./MarketplacePanel";
+import { InventoryAccordionCard, INVENTORY_OPTIONS } from "./InventoryPanel";
 import { GenerateCard } from "./SynthesizePanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 
@@ -72,15 +73,9 @@ const TOOLS = [
     options: MARKETPLACE_OPTIONS.map((o) => ({ id: o.id, label: o.label, action: "", content: o.description })),
   },
   {
-    name: "Inventory", icon: Package,
-    description: "Catalogue your assets, capabilities, tools, and knowledge.",
-    options: [
-      { id: "assets",       label: "Assets",               action: "Add Asset",       content: "Catalogue all the digital and physical assets at your disposal." },
-      { id: "capabilities", label: "Capabilities",         action: "Map Capabilities",content: "Document the skills and competencies your team possesses." },
-      { id: "tools-tech",   label: "Tools & Tech",         action: "Log Tool",        content: "Track the software, platforms, and infrastructure you rely on." },
-      { id: "knowledge",    label: "Knowledge Base",       action: "Add Entry",       content: "Centralise documentation, research, and institutional know-how." },
-      { id: "ip",           label: "Intellectual Property",action: "Register IP",     content: "Log patents, trademarks, licences, and proprietary methods." },
-    ],
+    name: "Inventory", icon: Package, customCard: "inventory",
+    description: "Everything you own — sorted your way, or the system's way.",
+    options: INVENTORY_OPTIONS.map((o) => ({ id: o.id, label: o.label, action: "", content: o.description })),
   },
 ];
 
@@ -243,6 +238,7 @@ function ToolWindow({
   const isRecommendations = "customCard" in tool && tool.customCard === "recommendations";
   const isDesign = "customCard" in tool && tool.customCard === "design";
   const isMarketplace = "customCard" in tool && tool.customCard === "marketplace";
+  const isInventory   = "customCard" in tool && tool.customCard === "inventory";
   const isSynthesize = tool.name === "Synthesize";
 
   return (
@@ -364,6 +360,20 @@ function ToolWindow({
                   if (!option) return null;
                   return (
                     <MarketplaceAccordionCard
+                      key={opt.id}
+                      option={option}
+                      isExpanded={panel.expandedCards.includes(opt.id)}
+                      onToggle={() => onToggleCard(opt.id)}
+                      onRemove={() => onRemoveCard(opt.id)}
+                      autoIntegrate={panel.autoIntegrate}
+                    />
+                  );
+                }
+                if (isInventory) {
+                  const option = INVENTORY_OPTIONS.find((o) => o.id === opt.id);
+                  if (!option) return null;
+                  return (
+                    <InventoryAccordionCard
                       key={opt.id}
                       option={option}
                       isExpanded={panel.expandedCards.includes(opt.id)}
