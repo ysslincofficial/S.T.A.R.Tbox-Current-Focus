@@ -8,13 +8,33 @@ export interface DesignOption {
   id: string;
   label: string;
   description: string;
+  cardType: string;
 }
 
 export const DESIGN_OPTIONS: DesignOption[] = [
   {
+    id: "cultural-intelligence",
+    label: "Cultural Intelligence",
+    description: "Design direction rooted in your active cultural frameworks and knowledge traditions.",
+    cardType: "cultural-intelligence",
+  },
+  {
     id: "personal-style",
     label: "Personal Style",
-    description: "Design recommendations derived from your workspace content and cultural frameworks.",
+    description: "Visual identity recommendations that reflect who you are and what you care about.",
+    cardType: "personal-style",
+  },
+  {
+    id: "tone-voice",
+    label: "Tone & Voice",
+    description: "Typography, hierarchy, and visual grammar that matches how you communicate.",
+    cardType: "tone-voice",
+  },
+  {
+    id: "location-standards",
+    label: "Location",
+    description: "Design standards and aesthetic conventions grounded in your cultural geography.",
+    cardType: "location-standards",
   },
 ];
 
@@ -26,11 +46,11 @@ function getLabelForId(id: string): string {
   return id;
 }
 
-function usePersonalStyleGenerate() {
-  const { fullText, activeFrameworkIds, setPersonalStyleCards } = useWorkspace();
+function useDesignCardGenerate(cardType: string) {
+  const { fullText, activeFrameworkIds } = useWorkspace();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [localCards, setLocalCards] = useState<PersonalStyleCard[]>([]);
+  const [cards, setCards] = useState<PersonalStyleCard[]>([]);
   const loadingRef = useRef(false);
 
   const generate = useCallback(async () => {
@@ -38,8 +58,7 @@ function usePersonalStyleGenerate() {
     loadingRef.current = true;
     setLoading(true);
     setError(null);
-    setLocalCards([]);
-    setPersonalStyleCards([]);
+    setCards([]);
 
     const frameworks = activeFrameworkIds.map(getLabelForId);
 
@@ -47,7 +66,7 @@ function usePersonalStyleGenerate() {
       const response = await fetch("/api/design", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: fullText, frameworks }),
+        body: JSON.stringify({ content: fullText, frameworks, cardType }),
       });
 
       if (!response.ok || !response.body) {
@@ -69,11 +88,7 @@ function usePersonalStyleGenerate() {
           if (!part.startsWith("data: ")) continue;
           try {
             const data = JSON.parse(part.slice(6));
-            if (data.done && data.cards) {
-              const cards = data.cards as PersonalStyleCard[];
-              setLocalCards(cards);
-              setPersonalStyleCards(cards);
-            }
+            if (data.done && data.cards) setCards(data.cards as PersonalStyleCard[]);
             if (data.error) setError(data.error);
           } catch {}
         }
@@ -84,9 +99,9 @@ function usePersonalStyleGenerate() {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [fullText, activeFrameworkIds, setPersonalStyleCards]);
+  }, [fullText, activeFrameworkIds, cardType]);
 
-  return { generate, loading, error, localCards };
+  return { generate, loading, error, cards };
 }
 
 function RecommendationCard({ card }: { card: PersonalStyleCard }) {
@@ -134,21 +149,23 @@ function RecommendationCard({ card }: { card: PersonalStyleCard }) {
   );
 }
 
-export function PersonalStyleAccordionCard({
+function DesignAccordionCard({
+  option,
   isExpanded,
   onToggle,
   onRemove,
   autoIntegrate,
 }: {
+  option: DesignOption;
   isExpanded: boolean;
   onToggle: () => void;
   onRemove: () => void;
   autoIntegrate: boolean;
 }) {
   const { fullText } = useWorkspace();
-  const { generate, loading, error, localCards } = usePersonalStyleGenerate();
+  const { generate, loading, error, cards } = useDesignCardGenerate(option.cardType);
   const hasContent = !!fullText.trim();
-  const hasCards = localCards.length > 0;
+  const hasCards = cards.length > 0;
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
@@ -157,10 +174,10 @@ export function PersonalStyleAccordionCard({
           {isExpanded
             ? <ChevronDown size={13} className="text-gray-400 shrink-0" />
             : <ChevronRight size={13} className="text-gray-400 shrink-0" />}
-          <span className="text-xs font-semibold text-gray-800">Personal Style</span>
+          <span className="text-xs font-semibold text-gray-800">{option.label}</span>
           {hasCards && (
             <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-[#8dc63f] text-black rounded-full leading-none">
-              {localCards.length}
+              {cards.length}
             </span>
           )}
           {autoIntegrate && (
@@ -178,7 +195,7 @@ export function PersonalStyleAccordionCard({
         <div className="border-t border-gray-100 px-3 pb-3 pt-2">
           {!hasContent && (
             <p className="text-[11px] text-gray-400 italic mb-3 leading-relaxed">
-              Add content in Brainstorm or Integrations, then generate your personal design profile.
+              {option.description}
             </p>
           )}
 
@@ -208,16 +225,16 @@ export function PersonalStyleAccordionCard({
 
           {loading && (
             <p className="text-[11px] text-gray-400 italic leading-relaxed mb-3">
-              Reading your content through the active frameworks…
+              Analysing your content and frameworks…
             </p>
           )}
 
           {hasCards && (
             <div>
               <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
-                {localCards.length} Recommendation{localCards.length !== 1 ? "s" : ""}
+                {cards.length} Recommendation{cards.length !== 1 ? "s" : ""}
               </p>
-              {localCards.map((card) => (
+              {cards.map((card) => (
                 <RecommendationCard key={card.id} card={card} />
               ))}
             </div>
@@ -229,22 +246,30 @@ export function PersonalStyleAccordionCard({
 }
 
 export function DesignPanelContainer({
+  activeOptions,
   expandedCards,
   onToggle,
   onRemove,
   autoIntegrate,
 }: {
+  activeOptions: DesignOption[];
   expandedCards: string[];
   onToggle: (id: string) => void;
   onRemove: (id: string) => void;
   autoIntegrate: boolean;
 }) {
   return (
-    <PersonalStyleAccordionCard
-      isExpanded={expandedCards.includes("personal-style")}
-      onToggle={() => onToggle("personal-style")}
-      onRemove={() => onRemove("personal-style")}
-      autoIntegrate={autoIntegrate}
-    />
+    <>
+      {activeOptions.map((option) => (
+        <DesignAccordionCard
+          key={option.id}
+          option={option}
+          isExpanded={expandedCards.includes(option.id)}
+          onToggle={() => onToggle(option.id)}
+          onRemove={() => onRemove(option.id)}
+          autoIntegrate={autoIntegrate}
+        />
+      ))}
+    </>
   );
 }

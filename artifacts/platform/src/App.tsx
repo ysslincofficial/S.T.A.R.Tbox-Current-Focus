@@ -296,6 +296,7 @@ function ToolWindow({
         ) : isDesign ? (
           <div className="p-3">
             <DesignPanelContainer
+              activeOptions={activeOptions.map((o) => DESIGN_OPTIONS.find((d) => d.id === o.id)!).filter(Boolean)}
               expandedCards={panel.expandedCards}
               onToggle={onToggleCard}
               onRemove={onRemoveCard}

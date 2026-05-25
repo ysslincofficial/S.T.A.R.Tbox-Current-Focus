@@ -8,11 +8,17 @@ const openai = new OpenAI({
   baseURL: "https://api.groq.com/openai/v1",
 });
 
-const systemPrompt = `You are a cultural intelligence design advisor. Your role is to analyse a person's brainstorm content and live intelligence data — filtered through their chosen cultural frameworks — and give them specific, personal recommendations about the design language they should be using.
+const CARD_PROMPTS: Record<string, string> = {
+  "cultural-intelligence": `You are a cultural intelligence design advisor. Analyse the workspace content through the active cultural frameworks and generate design recommendations that are rooted in the specific cultural traditions, philosophies, and knowledge systems the user has selected. Every recommendation must be traceable to a cultural framework — Ubuntu, Confucian ethics, Indigenous knowledge, Spiral Dynamics, etc. Surface how those traditions should shape the user's visual choices.`,
 
-This is not generic design advice. You are reading who this person is, what they care about, and how they communicate — then translating that into concrete design direction that is authentically theirs.
+  "personal-style": `You are a personal design intelligence advisor. Analyse the workspace content to understand who this person is — their values, how they think, what they care about — and generate design recommendations that express their authentic personal aesthetic. This is about their individual visual identity, not generic best practice. Every recommendation must reflect something specific you read in their content.`,
 
-You must return ONLY a valid JSON array of recommendation cards. No other text, no markdown.
+  "tone-voice": `You are a communication and typographic design advisor. Analyse the workspace content to understand how this person communicates — the register they use, the rhythm of their language, the complexity of their ideas — and generate design recommendations for how their visual language should express that voice. Cover typographic choices, content hierarchy, density, pacing, and the visual grammar that reflects how they speak and write.`,
+
+  "location-standards": `You are a culturally-informed regional design advisor. Based on the workspace content and any location or regional context you can infer, generate design recommendations grounded in the visual standards, aesthetic conventions, and cultural norms of the relevant place(s). Consider colour meaning by region, typographic conventions, spatial preferences, and what reads as appropriate and resonant in that cultural geography.`,
+};
+
+const BASE_SYSTEM_PROMPT = `You must return ONLY a valid JSON array of recommendation cards. No other text, no markdown.
 
 Each card has this shape:
 {
@@ -23,12 +29,13 @@ Each card has this shape:
   "signals": ["signal from their content", "signal from their content", "signal from their content"]
 }
 
-Return between 4 and 7 cards. Cover dimensions like: visual tone, typographic voice, colour philosophy, spatial rhythm, communication style, cultural aesthetic, and compositional logic. Each card must reflect something genuinely specific to their content — not generic best practices.`;
+Return between 4 and 6 cards. Each card must surface a genuinely different insight — not repetitions of the same point.`;
 
 router.post("/design", async (req, res) => {
-  const { content, frameworks } = req.body as {
+  const { content, frameworks, cardType } = req.body as {
     content: string;
     frameworks: string[];
+    cardType: string;
   };
 
   if (!content || !content.trim()) {
@@ -36,8 +43,11 @@ router.post("/design", async (req, res) => {
     return;
   }
 
+  const roleInstruction = CARD_PROMPTS[cardType] ?? CARD_PROMPTS["personal-style"];
+  const systemPrompt = `${roleInstruction}\n\n${BASE_SYSTEM_PROMPT}`;
+
   const frameworkList = frameworks?.length
-    ? `Active cultural frameworks filtering this analysis: ${frameworks.join(", ")}`
+    ? `Active cultural frameworks: ${frameworks.join(", ")}`
     : "No specific frameworks selected — analyse through a broad cultural intelligence lens.";
 
   const userPrompt = `${frameworkList}
@@ -45,7 +55,7 @@ router.post("/design", async (req, res) => {
 Workspace content (brainstorm notes, files, and live intelligence):
 ${content.slice(0, 12000)}
 
-Based on what you read above, generate personal design recommendations as a JSON array of cards.`;
+Generate the recommendation cards as a JSON array.`;
 
   try {
     res.setHeader("Content-Type", "text/event-stream");
