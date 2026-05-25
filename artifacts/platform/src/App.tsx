@@ -9,6 +9,7 @@ import { FrameworkAccordionCard, FRAMEWORK_REGIONS } from "./FrameworkPanel";
 import { BrainstormAccordionCard, BRAINSTORM_CATEGORIES } from "./BrainstormPanel";
 import { IntegrationAccordionCard, INTEGRATION_OPTIONS } from "./IntegrationsPanel";
 import { EcosystemAccordionCard, ECOSYSTEM_CARDS } from "./EcosystemPanel";
+import { RecommendationsAccordionCard, RECOMMENDATION_OPTIONS } from "./RecommendationsPanel";
 import { GenerateCard } from "./SynthesizePanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 
@@ -54,15 +55,9 @@ const TOOLS = [
     options: ECOSYSTEM_CARDS.map((c) => ({ id: c.id, label: c.label, action: "", content: "" })),
   },
   {
-    name: "Recommendations", icon: Star,
+    name: "Recommendations", icon: Star, customCard: "recommendations",
     description: "Surface prioritised actions and strategic next steps.",
-    options: [
-      { id: "quick-wins", label: "Quick Wins",      action: "View Wins",     content: "High-impact, low-effort actions you can act on immediately." },
-      { id: "strategic",  label: "Strategic Moves", action: "Plan Move",     content: "Longer-horizon decisions that reshape your competitive position." },
-      { id: "priority",   label: "Priority Actions",action: "Prioritise",    content: "The most important next steps ranked by impact." },
-      { id: "next-steps", label: "Next Steps",      action: "Set Next Steps",content: "A clear, sequential list of what happens after this session." },
-      { id: "roadmap",    label: "Roadmap Items",   action: "Add to Roadmap",content: "Initiatives to add to your product or strategic roadmap." },
-    ],
+    options: RECOMMENDATION_OPTIONS.map((o) => ({ id: o.id, label: o.label, action: "", content: o.content })),
   },
   {
     name: "Design", icon: Pen,
@@ -255,6 +250,7 @@ function ToolWindow({
   const isBrainstorm = "customCard" in tool && tool.customCard === "brainstorm";
   const isIntegrations = "customCard" in tool && tool.customCard === "integrations";
   const isEcosystem = "customCard" in tool && tool.customCard === "ecosystem";
+  const isRecommendations = "customCard" in tool && tool.customCard === "recommendations";
   const isSynthesize = tool.name === "Synthesize";
 
   return (
@@ -342,6 +338,19 @@ function ToolWindow({
                     <EcosystemAccordionCard
                       key={opt.id}
                       card={card}
+                      isExpanded={panel.expandedCards.includes(opt.id)}
+                      onToggle={() => onToggleCard(opt.id)}
+                      onRemove={() => onRemoveCard(opt.id)}
+                    />
+                  );
+                }
+                if (isRecommendations) {
+                  const option = RECOMMENDATION_OPTIONS.find((o) => o.id === opt.id);
+                  if (!option) return null;
+                  return (
+                    <RecommendationsAccordionCard
+                      key={opt.id}
+                      option={option}
                       isExpanded={panel.expandedCards.includes(opt.id)}
                       onToggle={() => onToggleCard(opt.id)}
                       onRemove={() => onRemoveCard(opt.id)}
