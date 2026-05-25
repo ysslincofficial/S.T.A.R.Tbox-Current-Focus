@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, X, Zap, Loader } from "lucide-react";
+import { ChevronDown, ChevronRight, X, Zap, Loader, Database } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 
 export interface IntegrationOption {
@@ -55,7 +55,7 @@ export function IntegrationAccordionCard({
   onRemove: () => void;
   autoIntegrate: boolean;
 }) {
-  const { integrationTexts, setIntegrationText, brainstormText } = useWorkspace();
+  const { integrationTexts, setIntegrationText, documentEntries, documentCorpus, notes } = useWorkspace();
   const text = integrationTexts[option.id] ?? "";
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
   const [loading, setLoading] = useState(false);
@@ -63,17 +63,20 @@ export function IntegrationAccordionCard({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
+  // Full corpus from Document Store + any typed notes
+  const storeCorpus = [documentCorpus, notes.trim()].filter(Boolean).join("\n\n");
+
   useEffect(() => {
     if (!autoIntegrate) return;
-    if (!brainstormText.trim()) return;
-    if (brainstormText === lastTriggeredRef.current) return;
+    if (!storeCorpus.trim()) return;
+    if (storeCorpus === lastTriggeredRef.current) return;
 
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(async () => {
       if (abortRef.current) abortRef.current.abort();
       const controller = new AbortController();
       abortRef.current = controller;
-      lastTriggeredRef.current = brainstormText;
+      lastTriggeredRef.current = storeCorpus;
 
       setLoading(true);
       let accumulated = "";
@@ -83,7 +86,7 @@ export function IntegrationAccordionCard({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            content: brainstormText,
+            content: storeCorpus,
             sourceType: option.id,
             sourceName: option.label,
           }),
@@ -125,7 +128,9 @@ export function IntegrationAccordionCard({
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [autoIntegrate, brainstormText, option.id, option.label, setIntegrationText]);
+  }, [autoIntegrate, storeCorpus, option.id, option.label, setIntegrationText]);
+
+  const totalDocWords = documentEntries.reduce((s, e) => s + e.wordCount, 0);
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
@@ -148,8 +153,8 @@ export function IntegrationAccordionCard({
               {wordCount}w
             </span>
           )}
-          {autoIntegrate && !loading && !brainstormText.trim() && (
-            <span className="ml-1.5 text-[10px] text-gray-400 italic">waiting for brainstorm…</span>
+          {autoIntegrate && !loading && !storeCorpus.trim() && (
+            <span className="ml-1.5 text-[10px] text-gray-400 italic">waiting for documents…</span>
           )}
         </button>
         <button
@@ -162,6 +167,18 @@ export function IntegrationAccordionCard({
 
       {isExpanded && (
         <div className="border-t border-gray-100 p-3">
+          {/* Document Store connection indicator */}
+          {documentEntries.length > 0 && (
+            <div className="flex items-center gap-1.5 mb-2 px-2.5 py-1.5 bg-[#f0f8e8] border border-[#c8e89a] rounded-md">
+              <Database size={9} className="text-[#6aaa1e] shrink-0" />
+              <span className="text-[9px] font-semibold text-[#4a7a10]">
+                Document Store connected —
+              </span>
+              <span className="text-[9px] text-[#6aaa1e]">
+                {documentEntries.length} file{documentEntries.length !== 1 ? "s" : ""} · {totalDocWords.toLocaleString()} words · every line included
+              </span>
+            </div>
+          )}
           <p className="text-[10px] text-gray-400 leading-relaxed mb-2">{option.description}</p>
           {loading && (
             <div className="flex items-center gap-2 mb-2 px-2.5 py-1.5 bg-amber-50 border border-amber-200 rounded-md">

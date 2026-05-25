@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useMemo, ReactNode } from "react";
 
 export interface IngestedFile {
   id: string;
@@ -13,6 +13,23 @@ export interface IngestedFile {
   wordCount: number;
   charCount: number;
 }
+
+// ── Document Store ─────────────────────────────────────────────────────────────
+// The explicit go-between layer between Brainstorm uploads and downstream panels.
+// Holds full extracted content per file; also produces a bounded corpus for API calls.
+
+export interface DocumentEntry {
+  id: string;
+  name: string;
+  ext: string;
+  mimeType: string;
+  size: number;
+  wordCount: number;
+  charCount: number;
+  content: string;  // full extracted text (empty string for binary/media)
+  isText: boolean;  // true when textual content was extracted
+}
+
 
 export interface InsightCard {
   id: string;
@@ -63,6 +80,10 @@ interface WorkspaceContextValue {
   removeFromInventory: (id: string) => void;
   location: GeoLocation | null;
   setLocation: (loc: GeoLocation | null) => void;
+  // ── Document Store ──────────────────────────────────────────────────────────
+  documentEntries: DocumentEntry[];  // full content per file — the go-between store
+  documentCorpus: string;            // bounded excerpt for API consumption
+  // ── Derived text ───────────────────────────────────────────────────────────
   brainstormText: string;
   fullText: string;
   brainstormWordCount: number;
@@ -91,6 +112,8 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   removeFromInventory: () => {},
   location: null,
   setLocation: () => {},
+  documentEntries: [],
+  documentCorpus: "",
   brainstormText: "",
   fullText: "",
   brainstormWordCount: 0,
@@ -145,11 +168,35 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
   const setLocation = useCallback((loc: GeoLocation | null) => setLocationState(loc), []);
 
-  const fileParts = ingestedFiles
-    .filter((f) => f.content)
-    .map((f) => `=== ${f.name} ===\n${f.content}`)
-    .join("\n\n");
-  const brainstormText = [fileParts, notes.trim()].filter(Boolean).join("\n\n");
+  // ── Document Store: full content per file, every line kept ──────────────────
+  const documentEntries = useMemo((): DocumentEntry[] =>
+    ingestedFiles
+      .filter((f) => f.status === "ready" || f.status === "info")
+      .map((f) => ({
+        id: f.id,
+        name: f.name,
+        ext: f.name.split(".").pop()?.toLowerCase() || "",
+        mimeType: f.mimeType,
+        size: f.size,
+        wordCount: f.wordCount,
+        charCount: f.charCount,
+        content: f.content || "",
+        isText: f.status === "ready" && !!f.content && f.wordCount > 0,
+      })),
+    [ingestedFiles]
+  );
+
+  // Full corpus — every line of every file, no truncation, no chunking
+  const documentCorpus = useMemo((): string =>
+    documentEntries
+      .filter((e) => e.content)
+      .map((e) => `=== ${e.name} ===\n${e.content}`)
+      .join("\n\n"),
+    [documentEntries]
+  );
+
+  // brainstormText feeds Integrations; fullText feeds Framework
+  const brainstormText = [documentCorpus, notes.trim()].filter(Boolean).join("\n\n");
 
   const integrationParts = Object.entries(integrationTexts)
     .filter(([, t]) => t.trim())
@@ -170,6 +217,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       integrationTexts, setIntegrationText,
       activeFrameworkIds, toggleFrameworkFilter,
       setActiveFrameworkIds: setActiveFrameworkIdsBulk,
+      documentEntries, documentCorpus,
       brainstormText, fullText,
       brainstormWordCount: wc(brainstormText),
       integrationWordCount: wc(integrationParts),

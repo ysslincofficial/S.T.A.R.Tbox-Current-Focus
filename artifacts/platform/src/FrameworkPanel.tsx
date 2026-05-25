@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, X, Check, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronRight, X, Check, Sparkles, Database } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 
 export interface FrameworkItem {
@@ -305,7 +305,7 @@ export function FrameworkAccordionCard({
   onToggleFilter: (id: string) => void;
   autoIntegrate: boolean;
 }) {
-  const { fullText, setActiveFrameworkIds } = useWorkspace();
+  const { documentEntries, documentCorpus, integrationTexts, notes, location, setActiveFrameworkIds } = useWorkspace();
   const activeCount = region.frameworks.filter((f) => activeFilters.includes(f.id)).length;
   const [aiSuggestedIds, setAiSuggestedIds] = useState<string[]>([]);
   const [aiRationale, setAiRationale] = useState("");
@@ -313,14 +313,25 @@ export function FrameworkAccordionCard({
   const lastTriggeredRef = useRef("");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Build full corpus from Document Store + notes + live integrations + location
+  const integrationParts = Object.entries(integrationTexts)
+    .filter(([, t]) => t.trim())
+    .map(([id, t]) => `=== Live: ${id} ===\n${t}`)
+    .join("\n\n");
+  const locationPart = location
+    ? `=== Workspace Location ===\n${location.display}`
+    : "";
+  const storeFullText = [documentCorpus, notes.trim(), integrationParts, locationPart]
+    .filter(Boolean).join("\n\n");
+
   useEffect(() => {
     if (!autoIntegrate) return;
-    if (!fullText.trim()) return;
-    if (fullText === lastTriggeredRef.current) return;
+    if (!storeFullText.trim()) return;
+    if (storeFullText === lastTriggeredRef.current) return;
 
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(async () => {
-      lastTriggeredRef.current = fullText;
+      lastTriggeredRef.current = storeFullText;
       setCategorizing(true);
 
       try {
@@ -328,7 +339,7 @@ export function FrameworkAccordionCard({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            content: fullText,
+            content: storeFullText,
             region: {
               id: region.id,
               label: region.label,
@@ -356,7 +367,9 @@ export function FrameworkAccordionCard({
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [autoIntegrate, fullText, region, activeFilters, setActiveFrameworkIds]);
+  }, [autoIntegrate, storeFullText, region, activeFilters, setActiveFrameworkIds]);
+
+  const totalDocWords = documentEntries.reduce((s, e) => s + e.wordCount, 0);
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
@@ -376,7 +389,7 @@ export function FrameworkAccordionCard({
               {activeCount}
             </span>
           )}
-          {autoIntegrate && !categorizing && !fullText.trim() && (
+          {autoIntegrate && !categorizing && !storeFullText.trim() && (
             <span className="ml-1.5 text-[10px] text-gray-400 italic">waiting for content…</span>
           )}
         </button>
@@ -387,6 +400,18 @@ export function FrameworkAccordionCard({
 
       {isExpanded && (
         <div className="border-t border-gray-100">
+          {/* Document Store connection indicator */}
+          {documentEntries.length > 0 && (
+            <div className="mx-3 mt-2 flex items-center gap-1.5 px-2.5 py-1.5 bg-[#f0f8e8] border border-[#c8e89a] rounded-md">
+              <Database size={9} className="text-[#6aaa1e] shrink-0" />
+              <span className="text-[9px] font-semibold text-[#4a7a10]">
+                Document Store connected —
+              </span>
+              <span className="text-[9px] text-[#6aaa1e]">
+                {documentEntries.length} file{documentEntries.length !== 1 ? "s" : ""} · {totalDocWords.toLocaleString()} words · every line included
+              </span>
+            </div>
+          )}
           <p className="px-3 pt-2 pb-1 text-[10px] text-gray-400 leading-relaxed">{region.description}</p>
           {aiRationale && (
             <div className="mx-3 mb-2 flex items-start gap-1.5 px-2 py-1.5 bg-[#f8fdf0] border border-[#d4edaa] rounded-md">
