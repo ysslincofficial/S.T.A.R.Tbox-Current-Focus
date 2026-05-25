@@ -602,6 +602,9 @@ function AppInner() {
                 className="w-32 bg-transparent outline-none text-gray-700 placeholder-gray-400 disabled:placeholder-gray-300"
               />
             </div>
+            <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 bg-[#f0f8e8] text-gray-600">
+              <Search size={11} /> Search
+            </button>
             <button
               onClick={async () => {
                 setStartingSession(true);
@@ -613,9 +616,6 @@ function AppInner() {
               className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 text-gray-600 disabled:opacity-50"
             >
               <Plus size={11} /> New Session
-            </button>
-            <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 bg-[#f0f8e8] text-gray-600">
-              <Search size={11} /> Search
             </button>
           </div>
         </div>
