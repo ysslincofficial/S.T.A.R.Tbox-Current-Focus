@@ -149,12 +149,11 @@ interface PanelState {
 // ── Options Popover ────────────────────────────────────────────────────────────
 
 function OptionsPopover({
-  tool, panel, onCheckItem, onToggleAutoIntegrate, onClose,
+  tool, panel, onCheckItem, onClose,
 }: {
   tool: (typeof TOOLS)[0];
   panel: PanelState;
   onCheckItem: (id: string) => void;
-  onToggleAutoIntegrate: () => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -202,18 +201,6 @@ function OptionsPopover({
           </label>
         ))}
       </div>
-      <div className="border-t border-gray-100 pt-2 px-3 flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
-          <Zap size={11} className="text-[#8dc63f]" />
-          <span className="text-xs text-gray-600">Auto Integrate</span>
-        </div>
-        <button
-          onClick={onToggleAutoIntegrate}
-          className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${panel.autoIntegrate ? "bg-[#8dc63f]" : "bg-gray-200"}`}
-        >
-          <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${panel.autoIntegrate ? "translate-x-4" : "translate-x-1"}`} />
-        </button>
-      </div>
     </div>
   );
 }
@@ -247,15 +234,11 @@ function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove,
       {isExpanded && (
         <div className="px-3 pb-3 pt-1 border-t border-gray-100">
           {autoFill ? (
-            autoIntegrate ? (
-              <p className="text-xs text-gray-400 italic leading-relaxed">
-                Listening from workspace — will update automatically as you work…
-              </p>
-            ) : (
-              <p className="text-xs text-gray-400 italic leading-relaxed">
-                Enable <span className="font-semibold text-gray-500">Auto Integrate</span> in Options to auto-fill this card from your workspace.
-              </p>
-            )
+            <p className="text-xs text-gray-400 italic leading-relaxed">
+              {autoIntegrate
+                ? "Listening from workspace — will update automatically as you work…"
+                : "Start a new session to enable auto-integration for this card."}
+            </p>
           ) : (
             <>
               <button className="mb-2.5 px-3 py-1 text-xs font-medium bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors">
@@ -274,14 +257,13 @@ function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove,
 
 function ToolWindow({
   panel, tool, onClose, onToggleOptions,
-  onCheckItem, onToggleAutoIntegrate, onToggleCard, onRemoveCard,
+  onCheckItem, onToggleCard, onRemoveCard,
 }: {
   panel: PanelState;
   tool: (typeof TOOLS)[0];
   onClose: () => void;
   onToggleOptions: () => void;
   onCheckItem: (id: string) => void;
-  onToggleAutoIntegrate: () => void;
   onToggleCard: (id: string) => void;
   onRemoveCard: (id: string) => void;
 }) {
@@ -329,7 +311,6 @@ function ToolWindow({
               tool={tool}
               panel={panel}
               onCheckItem={onCheckItem}
-              onToggleAutoIntegrate={onToggleAutoIntegrate}
               onClose={onToggleOptions}
             />
           )}
@@ -512,12 +493,9 @@ function AppInner() {
   const { location, setLocation, newSession } = useWorkspace();
   const [startingSession, setStartingSession] = useState(false);
 
-  const toggleGlobalAutoIntegrate = useCallback(() => {
-    setGlobalAutoIntegrate((prev) => {
-      const next = !prev;
-      setOpenPanels((panels) => panels.map((p) => ({ ...p, autoIntegrate: next })));
-      return next;
-    });
+  const enableAutoIntegrate = useCallback(() => {
+    setGlobalAutoIntegrate(true);
+    setOpenPanels((panels) => panels.map((p) => ({ ...p, autoIntegrate: true })));
   }, []);
 
   const [locationInput, setLocationInput] = useState("");
@@ -639,16 +617,6 @@ function AppInner() {
             <span className="text-sm font-semibold text-gray-800">Your Workspace</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <button
-              onClick={toggleGlobalAutoIntegrate}
-              title={globalAutoIntegrate ? "Auto-integrate on — click to disable" : "Auto-integrate off — click to enable"}
-              className={`flex items-center gap-1.5 px-2.5 py-1 text-xs border rounded transition-colors ${globalAutoIntegrate ? "border-[#8dc63f] bg-[#f0f8e8] text-[#4a7a10]" : "border-gray-200 text-gray-500 hover:bg-gray-50"}`}
-            >
-              <span className={`relative inline-flex h-3.5 w-6 items-center rounded-full transition-colors shrink-0 ${globalAutoIntegrate ? "bg-[#8dc63f]" : "bg-gray-300"}`}>
-                <span className={`inline-block h-2.5 w-2.5 transform rounded-full bg-white shadow transition-transform ${globalAutoIntegrate ? "translate-x-3" : "translate-x-0.5"}`} />
-              </span>
-              Auto-integrate
-            </button>
             <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 text-gray-600">
               <RefreshCw size={11} className="text-blue-500" /> Syncing...
             </button>
@@ -672,6 +640,7 @@ function AppInner() {
               onClick={async () => {
                 setStartingSession(true);
                 await newSession();
+                enableAutoIntegrate();
                 setStartingSession(false);
               }}
               disabled={startingSession}
@@ -723,7 +692,6 @@ function AppInner() {
                           : [...p.expandedCards, id],
                       }))
                     }
-                    onToggleAutoIntegrate={() => updatePanel(panel.toolName, (p) => ({ ...p, autoIntegrate: !p.autoIntegrate }))}
                     onToggleCard={(id) =>
                       updatePanel(panel.toolName, (p) => ({
                         ...p,
