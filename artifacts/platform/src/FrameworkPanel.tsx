@@ -494,6 +494,10 @@ export function FrameworkAccordionCard({
   const [aiRationale, setAiRationale] = useState("");
   const lastTriggeredRef = useRef("");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Use a ref so activeFilters is accessible inside the effect without being a dep
+  // (including it as a dep creates a feedback loop: effect → setActiveFrameworkIds → activeFilters changes → re-trigger)
+  const activeFiltersRef = useRef(activeFilters);
+  activeFiltersRef.current = activeFilters;
 
   // Build full corpus from Document Store + notes + live integrations + location
   const integrationParts = Object.entries(integrationTexts)
@@ -507,7 +511,6 @@ export function FrameworkAccordionCard({
     .filter(Boolean).join("\n\n");
 
   useEffect(() => {
-    if (!autoIntegrate) return;
     if (!storeFullText.trim()) return;
     if (storeFullText === lastTriggeredRef.current) return;
 
@@ -520,7 +523,7 @@ export function FrameworkAccordionCard({
         setAiSuggestedIds(suggestedIds);
         setAiRationale(rationale);
         setActiveFrameworkIds([
-          ...activeFilters.filter((id) => !region.frameworks.some((f) => f.id === id)),
+          ...activeFiltersRef.current.filter((id) => !region.frameworks.some((f) => f.id === id)),
           ...suggestedIds,
         ]);
       }
@@ -529,7 +532,7 @@ export function FrameworkAccordionCard({
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [autoIntegrate, storeFullText, region, activeFilters, setActiveFrameworkIds]);
+  }, [storeFullText, region, setActiveFrameworkIds]);
 
   const totalDocWords = documentEntries.reduce((s, e) => s + e.wordCount, 0);
 
