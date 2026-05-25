@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import {
   User, BarChart2, Puzzle, Lightbulb, GitMerge,
   Globe, Star, Pen, ShoppingBag, Package,
-  RefreshCw, MapPin, Search,
+  RefreshCw, MapPin, Search, Plus,
   ChevronDown, ChevronRight, X, GripVertical, Zap,
 } from "lucide-react";
 import { FrameworkAccordionCard, FRAMEWORK_REGIONS } from "./FrameworkPanel";
@@ -447,7 +447,8 @@ export default function App() {
 function AppInner() {
   const [openPanels, setOpenPanels] = useState<PanelState[]>([]);
   const [globalAutoIntegrate, setGlobalAutoIntegrate] = useState(false);
-  const { location, setLocation } = useWorkspace();
+  const { location, setLocation, newSession } = useWorkspace();
+  const [startingSession, setStartingSession] = useState(false);
 
   const toggleGlobalAutoIntegrate = useCallback(() => {
     setGlobalAutoIntegrate((prev) => {
@@ -601,6 +602,18 @@ function AppInner() {
                 className="w-32 bg-transparent outline-none text-gray-700 placeholder-gray-400 disabled:placeholder-gray-300"
               />
             </div>
+            <button
+              onClick={async () => {
+                setStartingSession(true);
+                await newSession();
+                setStartingSession(false);
+              }}
+              disabled={startingSession}
+              title="Start a new session"
+              className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 text-gray-600 disabled:opacity-50"
+            >
+              <Plus size={11} /> New Session
+            </button>
             <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 bg-[#f0f8e8] text-gray-600">
               <Search size={11} /> Search
             </button>
