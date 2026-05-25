@@ -479,11 +479,11 @@ function AppInner() {
             };
             display_name?: string;
           };
-          const addr = data.address ?? {};
-          const city = addr.city ?? addr.town ?? addr.village ?? addr.county ?? addr.state ?? "";
-          const country = addr.country ?? "";
-          const countryCode = (addr.country_code ?? "").toUpperCase();
-          const fallback = data.display_name ?? `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+          const addr = data.address || {};
+          const city = addr.city || addr.town || addr.village || addr.county || addr.state || "";
+          const country = addr.country || "";
+          const countryCode = (addr.country_code || "").toUpperCase();
+          const fallback = data.display_name ? data.display_name : `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
           const display = [city, countryCode || country].filter(Boolean).join(", ") || fallback;
           setLocation({ lat, lng, display, city, country });
           setGeoStatus("idle");
@@ -563,7 +563,7 @@ function AppInner() {
             <button
               onClick={handleSetLocation}
               disabled={geoStatus === "loading"}
-              title={location ? `${location.display} — click to clear` : geoError ?? "Detect your location"}
+              title={location ? `${location.display} — click to clear` : geoError ? geoError : "Detect your location"}
               className={`flex items-center gap-1 px-2.5 py-1 text-xs border rounded transition-colors
                 ${location
                   ? "border-[#8dc63f] bg-[#f0f8e8] text-[#4a7a10] hover:bg-[#e4f4d0]"
@@ -583,7 +583,7 @@ function AppInner() {
               {geoStatus === "loading"
                 ? "Locating…"
                 : geoStatus === "error"
-                  ? (geoError ?? "Error")
+                  ? (geoError ? geoError : "Error")
                   : location
                     ? location.display
                     : "Set location"}

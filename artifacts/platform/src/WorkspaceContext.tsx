@@ -230,7 +230,7 @@ export async function extractFileContent(
     return new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = (e) =>
-        resolve({ content: (e.target?.result as string) ?? null, dataUrl: null, status: "ready" });
+        resolve({ content: e.target && e.target.result ? (e.target.result as string) : null, dataUrl: null, status: "ready" });
       reader.onerror = () => resolve({ content: null, dataUrl: null, status: "unsupported" });
       reader.readAsText(file);
     });
@@ -240,7 +240,7 @@ export async function extractFileContent(
     return new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = (e) =>
-        resolve({ content: null, dataUrl: (e.target?.result as string) ?? null, status: "ready" });
+        resolve({ content: null, dataUrl: e.target && e.target.result ? (e.target.result as string) : null, status: "ready" });
       reader.onerror = () => resolve({ content: null, dataUrl: null, status: "unsupported" });
       reader.readAsDataURL(file);
     });
