@@ -30,6 +30,14 @@ export interface PersonalStyleCard {
 
 export type InventorySortMode = "alpha" | "date" | "type";
 
+export interface GeoLocation {
+  lat: number;
+  lng: number;
+  display: string;
+  city?: string;
+  country?: string;
+}
+
 interface WorkspaceContextValue {
   // Brainstorm
   ingestedFiles: IngestedFile[];
@@ -53,6 +61,9 @@ interface WorkspaceContextValue {
   // Inventory
   inventorySortMode: InventorySortMode | null;
   setInventorySortMode: (mode: InventorySortMode | null) => void;
+  // Location
+  location: GeoLocation | null;
+  setLocation: (loc: GeoLocation | null) => void;
   // Derived
   brainstormText: string;
   fullText: string;
@@ -77,6 +88,8 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   setPersonalStyleCards: () => {},
   inventorySortMode: null,
   setInventorySortMode: () => {},
+  location: null,
+  setLocation: () => {},
   brainstormText: "",
   fullText: "",
   brainstormWordCount: 0,
@@ -91,6 +104,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [insightCards, setInsightCardsState] = useState<InsightCard[]>([]);
   const [personalStyleCards, setPersonalStyleCardsState] = useState<PersonalStyleCard[]>([]);
   const [inventorySortMode, setInventorySortModeState] = useState<InventorySortMode | null>(null);
+  const [location, setLocationState] = useState<GeoLocation | null>(null);
 
   const addFile = useCallback((file: IngestedFile) => {
     setIngestedFiles((prev) => {
@@ -130,6 +144,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setInventorySortModeState(mode);
   }, []);
 
+  const setLocation = useCallback((loc: GeoLocation | null) => {
+    setLocationState(loc);
+  }, []);
+
   const fileParts = ingestedFiles
     .filter((f) => f.content)
     .map((f) => `=== ${f.name} ===\n${f.content}`)
@@ -141,7 +159,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     .map(([id, t]) => `=== Live: ${id} ===\n${t}`)
     .join("\n\n");
 
-  const fullText = [brainstormText, integrationParts].filter(Boolean).join("\n\n");
+  const locationPart = location
+    ? `=== Workspace Location ===\n${location.display} (lat: ${location.lat.toFixed(4)}, lng: ${location.lng.toFixed(4)})`
+    : "";
+
+  const fullText = [brainstormText, integrationParts, locationPart].filter(Boolean).join("\n\n");
 
   const wordCount = (text: string) =>
     text.trim() ? text.trim().split(/\s+/).length : 0;
@@ -168,6 +190,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setPersonalStyleCards,
         inventorySortMode,
         setInventorySortMode,
+        location,
+        setLocation,
         setActiveFrameworkIds: setActiveFrameworkIdsBulk,
       }}
     >
