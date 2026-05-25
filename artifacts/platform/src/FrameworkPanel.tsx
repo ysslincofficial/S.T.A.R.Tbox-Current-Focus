@@ -2,6 +2,189 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, X, Check, Sparkles, Database } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 
+// ── Local keyword matcher (no AI) ─────────────────────────────────────────────
+// Maps each framework id to terms that, when found in the user's content,
+// indicate relevance. Falls back to the label itself if no entry exists.
+
+const FRAMEWORK_KEYWORDS: Record<string, string[]> = {
+  ubuntu: ["ubuntu", "i am because we are", "communal", "collective ubuntu", "relational ubuntu"],
+  maat: ["maat", "ancient egypt", "cosmic order", "pharaoh", "hieroglyph"],
+  kemetic: ["kemetic", "kemet", "kmt"],
+  ifa: ["ifa", "yoruba", "orisha", "babalawo", "odu"],
+  zulu: ["zulu", "umvelinqangi", "nguni", "zulu cosmology"],
+  akan: ["akan", "ashanti", "sankofa", "ghana akan"],
+  griot: ["griot", "oral tradition", "oral history", "storyteller oral"],
+  "pan-africanism": ["pan-africanism", "pan african", "nkrumah", "fanon africa", "du bois"],
+  afrofuturism: ["afrofuturism", "afro-futurism", "black futurism"],
+  "decolonial-africa": ["decolonial", "mbembe", "colonialism", "postcolonial"],
+  "san-bushmen": ["san people", "bushmen", "khoisan", "kalahari"],
+  ethiopian: ["ethiopian philosophy", "zara yaqob", "ethiopia"],
+  vedic: ["vedic", "veda", "rig veda", "upanishad", "brahman atman"],
+  upanishadic: ["upanishad", "vedanta", "brahman", "atman"],
+  "yoga-sutra": ["yoga", "patanjali", "asana", "pranayama"],
+  ayurveda: ["ayurveda", "dosha", "vata pitta kapha", "holistic health ayur"],
+  "buddhism-south": ["theravada", "pali canon", "vipassana", "nirvana", "sangha"],
+  jainism: ["jain", "jainism", "ahimsa", "anekantavada"],
+  arthashastra: ["arthashastra", "chanakya", "kautilya"],
+  "dharma-karma": ["dharma", "karma", "samsara", "reincarnation"],
+  gandhi: ["gandhi", "satyagraha", "swaraj", "civil disobedience"],
+  ambedkar: ["ambedkar", "dalit", "caste", "untouchability"],
+  tagore: ["tagore", "rabindranath", "tagore humanism"],
+  "kashmir-shaivism": ["kashmir shaivism", "trika", "shaivism"],
+  confucianism: ["confucianism", "confucius", "mencius", "ren", "filial piety"],
+  taoism: ["taoism", "tao", "laozi", "lao tzu", "wu wei", "yin yang"],
+  zen: ["zen", "chan buddhism", "koan", "satori", "zazen"],
+  "i-ching": ["i ching", "book of changes", "hexagram", "bagua"],
+  legalism: ["legalism", "han fei", "qin dynasty"],
+  mohism: ["mohism", "mozi", "universal love", "jian ai"],
+  "neo-confucianism": ["neo-confucianism", "zhu xi", "wang yangming"],
+  shinto: ["shinto", "kami", "shrine", "japanese religion"],
+  bushido: ["bushido", "samurai", "warrior code", "budo"],
+  "feng-shui": ["feng shui", "feng-shui", "geomancy", "qi energy"],
+  "sun-tzu": ["sun tzu", "art of war", "military strategy"],
+  "korean-confucianism": ["korean confucianism", "joseon", "korean philosophy"],
+  "wabi-sabi": ["wabi-sabi", "wabi sabi", "impermanence aesthetic", "japanese imperfect"],
+  ikigai: ["ikigai", "reason for being", "purpose passion vocation"],
+  theravada: ["theravada", "south east asia buddhism"],
+  adat: ["adat", "malay customary", "indonesian customary law"],
+  loob: ["loob", "kapwa", "filipino inner", "philippines philosophy"],
+  "sufficiency-economy": ["sufficiency economy", "bhumibol", "thailand economy"],
+  pancasila: ["pancasila", "indonesia state philosophy", "soekarno"],
+  "tri-hita-karana": ["tri hita karana", "balinese balance", "bali harmony"],
+  "engaged-buddhism": ["engaged buddhism", "thich nhat hanh", "socially engaged buddhism"],
+  dreamtime: ["dreamtime", "songlines", "dreaming aboriginal", "indigenous australian"],
+  "country-kinship": ["country kinship", "aboriginal land", "mob country"],
+  "tapu-noa": ["tapu", "polynesian sacred", "pacific island tapu"],
+  "maori-tikanga": ["tikanga", "maori custom", "whanau", "aotearoa"],
+  "maori-te-ao": ["te ao maori", "maori worldview", "te reo"],
+  "hawaiian-aloha": ["aloha", "hawaii", "mana", "ohana"],
+  "pacific-navigation": ["pacific navigation", "polynesian wayfinding", "star navigation"],
+  "indigenous-science": ["traditional ecological knowledge", "tek", "indigenous ecology"],
+  "al-farabi": ["al-farabi", "islamic philosophy", "farabi"],
+  averroes: ["averroes", "ibn rushd", "averroism", "andalusia philosophy"],
+  "ibn-khaldun": ["ibn khaldun", "asabiyyah", "social cohesion history"],
+  sufism: ["sufi", "sufism", "rumi", "al-ghazali", "mysticism islam"],
+  "arab-logic": ["arab logic", "algebra", "al-khwarizmi", "arabic mathematics"],
+  zoroastrian: ["zoroastrian", "zoroastrianism", "ahura mazda", "persian religion"],
+  ottoman: ["ottoman empire", "ottoman administration", "caliphate"],
+  "persian-poetry": ["hafiz", "omar khayyam", "persian poetry", "rubaiyat"],
+  "buen-vivir": ["buen vivir", "sumak kawsay", "good living andean", "pachamama"],
+  "liberation-theology": ["liberation theology", "gutierrez", "preferential option poor"],
+  "pedagogy-oppressed": ["freire", "pedagogy of the oppressed", "critical pedagogy", "conscientization"],
+  zapatismo: ["zapatista", "zapatismo", "chiapas", "ezln"],
+  "magical-realism": ["magical realism", "garcia marquez", "borges magical"],
+  candomble: ["candomble", "afro-brazilian", "orixas", "umbanda"],
+  "aztec-philosophy": ["aztec", "mexica", "toltecayotl", "nahuatl philosophy"],
+  "maya-cosmology": ["maya cosmology", "mayan", "popol vuh", "tzolkin"],
+  "inca-cosmosvision": ["inca", "pachamama", "andean cosmosvision"],
+  creolization: ["creolization", "glissant", "caribbean creole", "creolite"],
+  "seventh-generation": ["seventh generation", "haudenosaunee", "iroquois"],
+  "medicine-wheel": ["medicine wheel", "four directions", "sacred hoop"],
+  "two-eyed-seeing": ["two-eyed seeing", "etuaptmumk", "mikmaw"],
+  "mitakuye-oyasin": ["mitakuye oyasin", "all my relations", "lakota"],
+  pueblo: ["pueblo people", "hopi", "zuni pueblo"],
+  potlatch: ["potlatch", "pacific northwest feast", "kwakwaka"],
+  "inuit-qaujimajatuqangit": ["inuit qaujimajatuqangit", "inuit knowledge", "nunavut", "inuk"],
+  pragmatism: ["pragmatism", "dewey", "william james", "peirce"],
+  transcendentalism: ["transcendentalism", "emerson", "thoreau", "walden"],
+  "african-american-thought": ["du bois", "james baldwin", "bell hooks", "african american thought"],
+  "feminist-theory-us": ["judith butler", "donna haraway", "feminist theory"],
+  "critical-race-theory": ["critical race theory", "crt", "systemic racism", "racial justice"],
+  "growth-mindset": ["growth mindset", "silicon valley", "startup culture", "lean startup"],
+  "democratic-experimentalism": ["democratic experimentalism", "roberto unger"],
+  intersectionality: ["intersectionality", "kimberle crenshaw", "intersect identity"],
+  "mosaic-multiculturalism": ["multiculturalism canada", "canadian mosaic", "diversity canada"],
+  "first-nations-treaty": ["first nations", "treaty rights", "residential school", "indigenous canada"],
+  "metis-worldview": ["metis", "métis", "louis riel", "red river"],
+  mcluhan: ["mcluhan", "medium is the message", "global village", "media ecology"],
+  "inuit-iq": ["inuit qaujimajatuqangit", "arctic indigenous knowledge"],
+  "german-idealism": ["german idealism", "kant", "hegel", "dialectic", "categorical imperative"],
+  existentialism: ["existentialism", "sartre", "camus", "de beauvoir", "absurdism"],
+  phenomenology: ["phenomenology", "husserl", "heidegger", "merleau-ponty", "dasein"],
+  "frankfurt-school": ["frankfurt school", "adorno", "habermas", "marcuse", "critical theory"],
+  "post-structuralism": ["post-structuralism", "foucault", "derrida", "deleuze", "deconstruction"],
+  "italian-humanism": ["italian renaissance", "renaissance humanism", "machiavelli"],
+  "nordic-social-democracy": ["nordic welfare", "scandinavian welfare state", "nordic model"],
+  "jante-law": ["jante", "janteloven", "scandinavian egalitarianism"],
+  solidarity: ["solidarity movement", "solidarnosc", "lech walesa", "polish solidarity"],
+  structuralism: ["structuralism", "levi-strauss", "saussure", "structural anthropology"],
+  "scottish-enlightenment": ["scottish enlightenment", "david hume", "adam smith", "edinburgh"],
+  "british-empiricism": ["british empiricism", "john locke", "george berkeley", "empiricism"],
+  utilitarianism: ["utilitarianism", "bentham", "john stuart mill", "greatest happiness"],
+  "celtic-cosmology": ["celtic", "druid", "druidry", "gaelic cosmology"],
+  "welsh-nonconformism": ["welsh nonconformism", "wales chapel", "methodism wales"],
+  "fabian-socialism": ["fabian society", "fabian socialism", "gradualism"],
+  "common-law": ["common law", "legal precedent", "stare decisis", "magna carta"],
+  plato: ["plato", "platonic", "forms", "allegory of the cave", "republic philosophy"],
+  aristotle: ["aristotle", "aristotelian", "virtue ethics", "nicomachean ethics"],
+  "pre-socratics": ["pre-socratic", "heraclitus", "parmenides", "thales"],
+  stoicism: ["stoicism", "stoic", "marcus aurelius", "epictetus", "seneca"],
+  epicureanism: ["epicureanism", "epicurus", "ataraxia"],
+  cynicism: ["cynicism diogenes", "cynic philosophy"],
+  "roman-philosophy": ["cicero", "lucretius", "roman philosophy"],
+  scholasticism: ["scholasticism", "thomas aquinas", "medieval philosophy"],
+  neoplatonism: ["neoplatonism", "plotinus", "emanation"],
+  "systems-thinking": ["systems thinking", "senge", "donella meadows", "feedback loop", "leverage point"],
+  "complexity-theory": ["complexity theory", "complex adaptive system", "santa fe institute", "emergence"],
+  cybernetics: ["cybernetics", "norbert wiener", "stafford beer", "feedback control"],
+  "chaos-theory": ["chaos theory", "butterfly effect", "strange attractor", "lorenz"],
+  biomimicry: ["biomimicry", "biomimetics", "nature-inspired design", "janine benyus"],
+  "regenerative-design": ["regenerative design", "regeneration", "restore ecosystem"],
+  "spiral-dynamics": ["spiral dynamics", "graves", "don beck", "vmeme", "value systems"],
+  "integral-theory": ["integral theory", "ken wilber", "aqal", "four quadrants"],
+  "theory-of-change": ["theory of change", "logic model", "outcomes mapping"],
+  "appreciative-inquiry": ["appreciative inquiry", "positive core", "4d cycle"],
+  hermeticism: ["hermetic", "hermeticism", "as above so below", "emerald tablet"],
+  gnosticism: ["gnosticism", "gnosis", "gnostic", "demiurge"],
+  theosophy: ["theosophy", "blavatsky", "theosophical", "akashic records"],
+  anthroposophy: ["anthroposophy", "rudolf steiner", "waldorf", "biodynamic"],
+  "perennial-philosophy": ["perennial philosophy", "aldous huxley", "perennialism"],
+  shamanic: ["shamanism", "shamanic", "spirit world", "plant medicine", "ayahuasca"],
+  kabbalah: ["kabbalah", "tree of life", "sephirot", "jewish mysticism", "zohar"],
+  rosicrucianism: ["rosicrucian", "rosicrucianism", "rose cross"],
+  marxism: ["marxism", "karl marx", "class struggle", "bourgeoisie", "proletariat", "dialectical materialism"],
+  keynesianism: ["keynesianism", "keynes", "fiscal policy", "aggregate demand"],
+  libertarianism: ["libertarianism", "free market", "minimal government", "ayn rand", "hayek"],
+  "social-democracy": ["social democracy", "social democratic party", "welfare state mixed economy"],
+  anarchism: ["anarchism", "anarchist", "kropotkin", "bakunin", "mutual aid"],
+  "post-colonial-economics": ["dependency theory", "prebisch", "wallerstein", "world systems theory"],
+  "doughnut-economics": ["doughnut economics", "kate raworth", "planetary boundaries"],
+  degrowth: ["degrowth", "post-growth", "steady state economy"],
+  "islamic-finance": ["islamic finance", "halal finance", "riba", "sukuk", "sharia finance"],
+  jungian: ["jung", "jungian", "archetype", "collective unconscious", "shadow", "individuation"],
+  freudian: ["freud", "freudian", "psychoanalysis", "id ego superego", "unconscious"],
+  adlerian: ["adler", "adlerian", "individual psychology", "inferiority complex"],
+  maslow: ["maslow", "hierarchy of needs", "self-actualization", "peak experience"],
+  cbt: ["cognitive behavioural", "cbt", "cognitive behavioral therapy", "aaron beck"],
+  "positive-psychology": ["positive psychology", "seligman", "flourishing", "perma model"],
+  "attachment-theory": ["attachment theory", "john bowlby", "mary ainsworth", "secure attachment"],
+  "narrative-therapy": ["narrative therapy", "dominant narrative", "externalizing problem"],
+};
+
+function categorizeLocally(
+  text: string,
+  region: FrameworkRegion,
+): { suggestedIds: string[]; rationale: string } {
+  const lowerText = text.toLowerCase();
+  const scored: { id: string; label: string; hits: string[] }[] = [];
+
+  for (const fw of region.frameworks) {
+    const keywords = FRAMEWORK_KEYWORDS[fw.id] ?? [fw.label.toLowerCase()];
+    const hits = keywords.filter((kw) => lowerText.includes(kw));
+    if (hits.length > 0) scored.push({ id: fw.id, label: fw.label, hits });
+  }
+
+  scored.sort((a, b) => b.hits.length - a.hits.length);
+  const top = scored.slice(0, 4);
+  if (top.length === 0) return { suggestedIds: [], rationale: "" };
+
+  const terms = [...new Set(top.flatMap((s) => s.hits))].slice(0, 5);
+  return {
+    suggestedIds: top.map((s) => s.id),
+    rationale: `Matched from your content: ${terms.join(", ")}.`,
+  };
+}
+
 export interface FrameworkItem {
   id: string;
   label: string;
@@ -309,7 +492,6 @@ export function FrameworkAccordionCard({
   const activeCount = region.frameworks.filter((f) => activeFilters.includes(f.id)).length;
   const [aiSuggestedIds, setAiSuggestedIds] = useState<string[]>([]);
   const [aiRationale, setAiRationale] = useState("");
-  const [categorizing, setCategorizing] = useState(false);
   const lastTriggeredRef = useRef("");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -330,39 +512,19 @@ export function FrameworkAccordionCard({
     if (storeFullText === lastTriggeredRef.current) return;
 
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(async () => {
+    debounceRef.current = setTimeout(() => {
       lastTriggeredRef.current = storeFullText;
-      setCategorizing(true);
 
-      try {
-        const response = await fetch("/api/categorize", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            content: storeFullText,
-            region: {
-              id: region.id,
-              label: region.label,
-              frameworks: region.frameworks,
-            },
-          }),
-        });
-
-        if (!response.ok) { setCategorizing(false); return; }
-        const data = await response.json() as { suggestedIds: string[]; rationale: string };
-        if (data.suggestedIds?.length > 0) {
-          setAiSuggestedIds(data.suggestedIds);
-          setAiRationale(data.rationale ?? "");
-          // Merge suggested IDs into active filters without removing user-selected ones
-          setActiveFrameworkIds([
-            ...activeFilters.filter((id) => !region.frameworks.some((f) => f.id === id)),
-            ...data.suggestedIds,
-          ]);
-        }
-      } catch { /* ignore */ } finally {
-        setCategorizing(false);
+      const { suggestedIds, rationale } = categorizeLocally(storeFullText, region);
+      if (suggestedIds.length > 0) {
+        setAiSuggestedIds(suggestedIds);
+        setAiRationale(rationale);
+        setActiveFrameworkIds([
+          ...activeFilters.filter((id) => !region.frameworks.some((f) => f.id === id)),
+          ...suggestedIds,
+        ]);
       }
-    }, 2200);
+    }, 400);
 
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -379,17 +541,12 @@ export function FrameworkAccordionCard({
             ? <ChevronDown size={13} className="text-gray-400 shrink-0" />
             : <ChevronRight size={13} className="text-gray-400 shrink-0" />}
           <span className="text-xs font-semibold text-gray-800">{region.label}</span>
-          {categorizing && (
-            <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700 rounded-full leading-none">
-              categorising…
-            </span>
-          )}
-          {!categorizing && activeCount > 0 && (
+          {activeCount > 0 && (
             <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-[#8dc63f] text-black rounded-full leading-none">
               {activeCount}
             </span>
           )}
-          {autoIntegrate && !categorizing && !storeFullText.trim() && (
+          {autoIntegrate && !storeFullText.trim() && (
             <span className="ml-1.5 text-[10px] text-gray-400 italic">waiting for content…</span>
           )}
         </button>
