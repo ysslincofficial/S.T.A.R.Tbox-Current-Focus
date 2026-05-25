@@ -438,67 +438,56 @@ function MarketplaceItemsCard({
 }
 
 export function useInventoryOrgSuggest(autoIntegrate: boolean) {
-  const { fullText, activeFrameworkIds, setInventorySortMode, setIntegrationText } = useWorkspace();
+  const { fullText, insightCards, integrationTexts, setInventorySortMode, setIntegrationText } = useWorkspace();
   const [loading, setLoading] = useState(false);
   const [recommendation, setRecommendation] = useState<{ mode: SortMode; reasoning: string } | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const loadingRef = useRef(false);
 
-  const generate = useCallback(async () => {
-    if (!fullText.trim() || loadingRef.current) return;
-    loadingRef.current = true;
+  const generate = useCallback(() => {
+    if (!fullText.trim()) return;
     setLoading(true);
 
-    try {
-      const res = await fetch("/api/integrate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          content: fullText,
-          sourceType: "org-structure",
-          sourceName: "Organizational Structure",
-        }),
-      });
+    // 1. Date/timeline density in content
+    const datePatterns = /\b(january|february|march|april|may|june|july|august|september|october|november|december|\d{4}|q[1-4]|phase \d|timeline|schedule|roadmap|deadline|milestone)\b/gi;
+    const dateMatches = (fullText.match(datePatterns) || []).length;
 
-      if (!res.ok || !res.body) return;
+    // 2. File-type diversity from inventory integration texts
+    const inventoryText = Object.entries(integrationTexts)
+      .filter(([key]) => key.startsWith("inventory"))
+      .map(([, v]) => v)
+      .join("\n");
+    const typeMatches = inventoryText.match(/\[(document|image|video|audio|product|file|note|link|other)\]/g) || [];
+    const uniqueTypes = new Set(typeMatches.map((t) => t.slice(1, -1))).size;
 
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let full = "";
+    // 3. Framework lens diversity from synthesis
+    const lensCount = new Set(insightCards.map((c) => c.lens)).size;
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const parts = buffer.split("\n\n");
-        buffer = parts.pop() || "";
-        for (const part of parts) {
-          if (!part.startsWith("data: ")) continue;
-          try {
-            const data = JSON.parse(part.slice(6));
-            if (data.chunk) full += data.chunk;
-            if (data.done) {
-              const modeMatch = full.match(/\b(alpha|date|type)\b/i);
-              const suggestedMode = (modeMatch?.[1]?.toLowerCase() as SortMode) || "alpha";
-              setRecommendation({ mode: suggestedMode, reasoning: full.trim() });
-              setIntegrationText("inventory-org", `Organizational recommendation: ${full.trim().slice(0, 300)}`);
-            }
-          } catch {}
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      loadingRef.current = false;
-      setLoading(false);
+    let mode: SortMode;
+    let reasoning: string;
+
+    if (uniqueTypes >= 3) {
+      mode = "type";
+      reasoning = `Your inventory contains ${uniqueTypes} different file types — grouping by type makes it easier to find what you need at a glance.`;
+    } else if (dateMatches >= 4) {
+      mode = "date";
+      reasoning = `Your workspace references timelines and phases ${dateMatches} times — chronological sorting tracks the natural progression of your work.`;
+    } else if (lensCount > 2) {
+      mode = "alpha";
+      reasoning = `With ${lensCount} analytical lenses across your insights, alphabetical sorting provides a consistent, neutral reference point.`;
+    } else {
+      mode = "alpha";
+      reasoning = "Alphabetical sorting gives quick, predictable access — ideal for a focused collection where you know what you're looking for.";
     }
-  }, [fullText, activeFrameworkIds, setInventorySortMode, setIntegrationText]);
+
+    setRecommendation({ mode, reasoning });
+    setIntegrationText("inventory-org", `Organisational recommendation: ${reasoning}`);
+    setLoading(false);
+  }, [fullText, insightCards, integrationTexts, setIntegrationText]);
 
   useEffect(() => {
     if (!autoIntegrate || !fullText.trim()) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(generate, 3000);
+    debounceRef.current = setTimeout(generate, 1500);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
   }, [autoIntegrate, fullText, generate]);
 

@@ -36,35 +36,52 @@ function useMarketplaceSuggest(mode: "buy" | "sell") {
     const acquireKeywords = /\b(build|acquire|hire|invest|develop|partner|access|obtain|connect|engage|learn|train|adopt|source|fund|contract)\b/i;
     const offerKeywords = /\b(share|offer|provide|teach|consult|support|deliver|facilitate|mentor|publish|license|sell|export|transfer)\b/i;
 
+    // Ecosystem-weighted card ordering — highest-scoring domains surface first
+    const ecosystemWeight = (lens: string) => {
+      const l = lens.toLowerCase();
+      let s = 0;
+      if ((ecosystemScores.business || 0) > 0 && (l.includes("system") || l.includes("complex"))) s += ecosystemScores.business;
+      if ((ecosystemScores.community || 0) > 0 && (l.includes("ubuntu") || l.includes("feminist") || l.includes("appreciative"))) s += ecosystemScores.community;
+      if ((ecosystemScores.cultural || 0) > 0 && (l.includes("confucian") || l.includes("spiral") || l.includes("ikigai") || l.includes("indigenous"))) s += ecosystemScores.cultural;
+      if ((ecosystemScores.ecological || 0) > 0 && (l.includes("indigenous") || l.includes("regenerative"))) s += ecosystemScores.ecological;
+      return s;
+    };
+    const prioritisedCards = [...insightCards].sort((a, b) => ecosystemWeight(b.lens) - ecosystemWeight(a.lens));
+
+    // Design signal: thematic framing appended to each description
+    const designLabel = designSignal
+      ? ` · ${designSignal.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ")} lens`
+      : "";
+
     let result: Array<{ title: string; description: string; price: string }>;
 
     if (mode === "buy") {
-      const acquisitionCards = insightCards.filter((c) => acquireKeywords.test(c.action)).slice(0, 4);
+      const acquisitionCards = prioritisedCards.filter((c) => acquireKeywords.test(c.action)).slice(0, 4);
       if (acquisitionCards.length > 0) {
         result = acquisitionCards.map((card) => ({
           title: card.action.split(/[.;]/)[0].trim().slice(0, 70),
-          description: `${card.lens}: ${card.finding.slice(0, 120)}`,
+          description: `${card.lens}${designLabel}: ${card.finding.slice(0, 100)}`,
           price: "Research required",
         }));
       } else {
-        result = insightCards.slice(0, 3).map((card) => ({
+        result = prioritisedCards.slice(0, 3).map((card) => ({
           title: `Capacity: ${card.title.slice(0, 50)}`,
-          description: `Gap identified: ${card.tension.slice(0, 120)}`,
+          description: `Gap identified${designLabel}: ${card.tension.slice(0, 100)}`,
           price: "TBD",
         }));
       }
     } else {
-      const offerCards = insightCards.filter((c) => offerKeywords.test(c.action)).slice(0, 4);
+      const offerCards = prioritisedCards.filter((c) => offerKeywords.test(c.action)).slice(0, 4);
       if (offerCards.length > 0) {
         result = offerCards.map((card) => ({
           title: card.action.split(/[.;]/)[0].trim().slice(0, 70),
-          description: `${card.lens}: ${card.finding.slice(0, 120)}`,
+          description: `${card.lens}${designLabel}: ${card.finding.slice(0, 100)}`,
           price: "Contact for pricing",
         }));
       } else {
-        result = insightCards.slice(0, 3).map((card) => ({
+        result = prioritisedCards.slice(0, 3).map((card) => ({
           title: `Offering: ${card.title.slice(0, 50)}`,
-          description: `${card.lens}: ${card.action.slice(0, 120)}`,
+          description: `${card.lens}${designLabel}: ${card.action.slice(0, 100)}`,
           price: "Contact for pricing",
         }));
       }
@@ -75,9 +92,6 @@ function useMarketplaceSuggest(mode: "buy" | "sell") {
       const text = result.map((s) => `${s.title}: ${s.description}`).join("\n");
       setIntegrationText(`marketplace-${mode}`, `Marketplace ${mode}:\n${text}`);
     }
-
-    void ecosystemScores;
-    void designSignal;
   }, [mode, insightCards, ecosystemScores, designSignal, setIntegrationText]);
 
   return { generate, loading: false, suggestions, debounceRef };

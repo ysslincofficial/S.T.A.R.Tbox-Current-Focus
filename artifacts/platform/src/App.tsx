@@ -17,6 +17,68 @@ import { IdentityAccordionCard, IDENTITY_OPTIONS } from "./IdentityPanel";
 import { GenerateCard } from "./SynthesizePanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 
+// ── Pipeline Bridge — wires Synthesize → Ecosystem → Recommendations ──────────
+
+function PipelineBridge() {
+  const { insightCards, ecosystemScores, setEcosystemScore, setTopPriorityLens } = useWorkspace();
+
+  // Gap 1: Synthesize → Ecosystem — algorithmic lens-to-domain scoring
+  useEffect(() => {
+    if (!insightCards.length) return;
+    const LENS_DOMAIN: Record<string, { domain: string; weight: number }[]> = {
+      "Systems Thinking":               [{ domain: "business",  weight: 3 }],
+      "Complexity Theory":              [{ domain: "business",  weight: 3 }],
+      "Ikigai":                         [{ domain: "business",  weight: 2 }, { domain: "cultural",   weight: 2 }],
+      "Ubuntu":                         [{ domain: "community", weight: 4 }],
+      "Feminist Economics":             [{ domain: "community", weight: 3 }],
+      "Appreciative Inquiry":           [{ domain: "community", weight: 3 }],
+      "Decolonial Analysis":            [{ domain: "community", weight: 2 }, { domain: "cultural",   weight: 2 }],
+      "Spiral Dynamics":                [{ domain: "cultural",  weight: 3 }],
+      "Confucian Ethics":               [{ domain: "cultural",  weight: 4 }],
+      "Cultural Dimensions (Hofstede)":[{ domain: "cultural",  weight: 3 }],
+      "Indigenous Knowledge Systems":   [{ domain: "cultural",  weight: 2 }, { domain: "ecological", weight: 3 }],
+      "Regenerative Design":            [{ domain: "ecological",weight: 4 }],
+    };
+    const totals: Record<string, { sum: number; count: number }> = {
+      business:   { sum: 0, count: 0 },
+      community:  { sum: 0, count: 0 },
+      cultural:   { sum: 0, count: 0 },
+      ecological: { sum: 0, count: 0 },
+    };
+    insightCards.forEach((card) => {
+      (LENS_DOMAIN[card.lens] || []).forEach(({ domain, weight }) => {
+        totals[domain].sum   += weight;
+        totals[domain].count += 1;
+      });
+    });
+    Object.entries(totals).forEach(([domain, { sum, count }]) => {
+      if (count > 0) setEcosystemScore(domain, Math.min(4, sum / count));
+    });
+  }, [insightCards, setEcosystemScore]);
+
+  // Gap 2: topPriorityLens always current — not gated on which card is open
+  useEffect(() => {
+    if (!insightCards.length) { setTopPriorityLens(null); return; }
+    const biz = ecosystemScores.business   || 0;
+    const com = ecosystemScores.community  || 0;
+    const cul = ecosystemScores.cultural   || 0;
+    const eco = ecosystemScores.ecological || 0;
+    const sc = (lens: string) => {
+      const l = lens.toLowerCase();
+      let s = 0;
+      if (biz > 0 && (l.includes("system") || l.includes("complex") || l.includes("economics"))) s += biz;
+      if (com > 0 && (l.includes("ubuntu") || l.includes("feminist") || l.includes("decolonial") || l.includes("appreciative"))) s += com;
+      if (cul > 0 && (l.includes("confucian") || l.includes("spiral") || l.includes("ikigai") || l.includes("cultural") || l.includes("indigenous"))) s += cul;
+      if (eco > 0 && (l.includes("indigenous") || l.includes("regenerative") || l.includes("ecological"))) s += eco;
+      return s;
+    };
+    const top = [...insightCards].sort((a, b) => sc(b.lens) - sc(a.lens))[0];
+    setTopPriorityLens(top?.lens ?? null);
+  }, [insightCards, ecosystemScores, setTopPriorityLens]);
+
+  return null;
+}
+
 // ── Tool definitions ──────────────────────────────────────────────────────────
 
 const TOOLS = [
@@ -547,6 +609,7 @@ function AppInner() {
 
   return (
     <div className="h-screen bg-white flex flex-col font-sans overflow-hidden">
+      <PipelineBridge />
 
       {/* ── Toolbar ── */}
       <div className="flex items-start gap-4 px-6 pt-4 pb-2 flex-wrap shrink-0">

@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
-import { ChevronDown, ChevronRight, X, Sparkles, Check } from "lucide-react";
+import { ChevronDown, ChevronRight, X, Sparkles, Check, MapPin } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 import type { InventorySortMode, InsightCard } from "./WorkspaceContext";
 
@@ -17,6 +17,7 @@ export const RECOMMENDATION_OPTIONS: RecommendationOption[] = [
   { id: "roadmap",       label: "Roadmap Items",            content: "Initiatives to add to your product or strategic roadmap." },
   { id: "launch-plan",   label: "Launch Plan",              content: "A phased plan for bringing your idea, product, or initiative to market." },
   { id: "org-structure", label: "Organizational Structure", content: "How your information should be sorted and structured — personalized to how you think and work." },
+  { id: "geo-support",   label: "Regional Support",         content: "Support organisations and funding sources specific to your location." },
 ];
 
 // ── Org-structure body — fully algorithmic ─────────────────────────────────────
@@ -160,6 +161,127 @@ function EmptyPipelineNote({ description }: { description: string }) {
   );
 }
 
+// ── Geo support lookup ─────────────────────────────────────────────────────────
+
+const GEO_SUPPORT: Record<string, { region: string; focus: string; orgs: string[] }> = {
+  "south africa":        { region: "Southern Africa",  focus: "SMME development, development finance, youth entrepreneurship", orgs: ["SEDA (Small Enterprise Development Agency)", "IDC (Industrial Development Corporation)", "NEF (National Empowerment Fund)", "NYDA (National Youth Development Agency)", "Business Partners Limited", "Absa Enterprise Development"] },
+  "zimbabwe":            { region: "Southern Africa",  focus: "Trade promotion, SME support, investment",                    orgs: ["ZimTrade", "SMEDCO", "AFC Holdings", "ZIDA (Zimbabwe Investment & Development Agency)"] },
+  "botswana":            { region: "Southern Africa",  focus: "Citizen entrepreneurship, development finance",               orgs: ["CEDA (Citizen Entrepreneurial Development Agency)", "Local Enterprise Authority (LEA)", "Botswana Development Corporation"] },
+  "mozambique":          { region: "Southern Africa",  focus: "Microfinance, rural development",                             orgs: ["IPEME (SME Institute)", "BNI (National Investment Bank)", "CTA Technical Assistance Centre"] },
+  "zambia":              { region: "Southern Africa",  focus: "SME support, value chains",                                   orgs: ["CEEC (Citizens Economic Empowerment Commission)", "ZABS (Standards Bureau)", "ZDA (Development Agency)"] },
+  "kenya":               { region: "East Africa",      focus: "Youth enterprise, industrial development, microfinance",      orgs: ["Kenya Industrial Estates (KIE)", "KIRDI", "Youth Enterprise Development Fund", "Equity Bank Foundation", "KCB Foundation", "Uwezo Fund"] },
+  "ethiopia":            { region: "East Africa",      focus: "Investment attraction, industrial parks",                     orgs: ["EIC (Ethiopian Investment Commission)", "Development Bank of Ethiopia", "IPDC (Industrial Parks Development Corp)"] },
+  "tanzania":            { region: "East Africa",      focus: "Small industry, rural enterprise",                           orgs: ["SIDO (Small Industries Development Org)", "TIB Development Bank", "NEDF", "BRELA Business Registrations"] },
+  "uganda":              { region: "East Africa",      focus: "Private sector development, youth employment",               orgs: ["Uganda Development Corporation", "UEPB (Export Promotion Board)", "Private Sector Foundation Uganda"] },
+  "rwanda":              { region: "East Africa",      focus: "Innovation, export, investment",                             orgs: ["Rwanda Development Board (RDB)", "Business Development Fund (BDF)", "Rwanda ICT Chamber"] },
+  "nigeria":             { region: "West Africa",      focus: "Industrial finance, SME development, philanthropy",          orgs: ["Bank of Industry (BOI)", "SMEDAN", "Tony Elumelu Foundation", "FATE Foundation", "LAPO Microfinance"] },
+  "ghana":               { region: "West Africa",      focus: "SME support, agribusiness, innovation",                     orgs: ["NBSSI (National Board for SMEs)", "Agricultural Development Bank", "Ghana Enterprises Agency", "Stanbic Enterprise Programme"] },
+  "senegal":             { region: "West Africa",      focus: "Entrepreneurship, Francophone finance",                      orgs: ["ADEPME (Agency for SME Promotion)", "DER/FJ (Youth Entrepreneurship Fund)", "FONSIS (Sovereign Investment Fund)"] },
+  "ivory coast":         { region: "West Africa",      focus: "Business facilitation, investment",                          orgs: ["CEPICI (Investment Promotion Centre)", "Fonds PME Côte d'Ivoire", "SFI Côte d'Ivoire"] },
+  "côte d'ivoire":       { region: "West Africa",      focus: "Business facilitation, investment",                          orgs: ["CEPICI (Investment Promotion Centre)", "Fonds PME Côte d'Ivoire", "SFI Côte d'Ivoire"] },
+  "egypt":               { region: "North Africa",     focus: "MSME development, tech, export",                             orgs: ["MSMEDA (MSME Development Agency)", "ITIDA (Information Technology Agency)", "TIEC (Tech Innovation Centre)"] },
+  "morocco":             { region: "North Africa",     focus: "SME upgrading, guarantee schemes",                           orgs: ["ANPME (National SME Agency)", "CCG (Central Guarantee Fund)", "Maroc PME", "InnovInvest Fund"] },
+  "tunisia":             { region: "North Africa",     focus: "Startup ecosystem, investment",                              orgs: ["APII (Industrial Promotion Agency)", "BFPME (SME Financing Bank)", "Smart Capital", "Flat6Labs Tunis"] },
+  "india":               { region: "South Asia",       focus: "MSME development, startup ecosystem, microfinance",          orgs: ["SIDBI (Small Industries Dev Bank)", "MUDRA Bank", "Startup India Initiative", "NASSCOM Foundation", "Ministry of MSME"] },
+  "bangladesh":          { region: "South Asia",       focus: "Microfinance, garment sector, rural enterprise",             orgs: ["BRAC Enterprise", "Grameen Bank", "SME Foundation Bangladesh", "IDCOL"] },
+  "pakistan":            { region: "South Asia",       focus: "SME development, technology",                                orgs: ["SMEDA (SME Development Authority)", "TEVTA (Technical Education)", "SECP (Securities Commission)"] },
+  "indonesia":           { region: "Southeast Asia",   focus: "Cooperative economy, rural enterprise",                      orgs: ["SMESCO (SME Export House)", "BRI (Bank Rakyat Indonesia)", "Ministry of Cooperatives & SMEs"] },
+  "philippines":         { region: "Southeast Asia",   focus: "SME development, barangay enterprise",                       orgs: ["DTI MSME Development", "SB Corp (Small Business Corp)", "DOST-PCIEERD", "TESDA"] },
+  "vietnam":             { region: "Southeast Asia",   focus: "SME support, export, tech startup",                         orgs: ["VCCI (Chamber of Commerce)", "Vietnam Silicon Valley", "NATEC (National Tech Agency)"] },
+  "brazil":              { region: "Latin America",    focus: "SME support, national development, innovation",              orgs: ["SEBRAE (SME Support Service)", "BNDES (National Dev Bank)", "FINEP (Innovation Funding)", "Empreender+"] },
+  "colombia":            { region: "Latin America",    focus: "Innovation, entrepreneurship, export",                       orgs: ["iNNpulsa Colombia", "Bancóldex (Development Bank)", "ProColombia", "Ruta N Medellín"] },
+  "mexico":              { region: "Latin America",    focus: "SME development, national development",                      orgs: ["Nacional Financiera (NAFIN)", "ProMéxico", "CONACYT Innovation Fund"] },
+  "peru":                { region: "Latin America",    focus: "SME, rural enterprise, export",                             orgs: ["PRODUCE (Ministry of Production)", "Cofide (Development Corp)", "PromPerú", "Innovate Perú"] },
+  "united arab emirates":{ region: "Middle East",      focus: "Innovation, startup ecosystem",                              orgs: ["Dubai SME", "Khalifa Fund for Enterprise Development", "Hub71 Abu Dhabi", "DIFC FinTech Hive"] },
+  "uae":                 { region: "Middle East",      focus: "Innovation, startup ecosystem",                              orgs: ["Dubai SME", "Khalifa Fund for Enterprise Development", "Hub71 Abu Dhabi"] },
+  "saudi arabia":        { region: "Middle East",      focus: "Vision 2030, SME development",                               orgs: ["Monshaat (SME Authority)", "SVC (Saudi Venture Capital)", "Badir Technology Incubator", "PIF Programme Office"] },
+  "jordan":              { region: "Middle East",      focus: "Youth employment, SME, tech",                                orgs: ["JEDCO (Enterprise Development Corp)", "Oasis500", "INTAJ ICT Association"] },
+  "united kingdom":      { region: "United Kingdom",   focus: "SME funding, startup support, R&D",                          orgs: ["British Business Bank", "Innovate UK", "Start Up Loans Company", "UKRI"] },
+  "uk":                  { region: "United Kingdom",   focus: "SME funding, startup support, R&D",                          orgs: ["British Business Bank", "Innovate UK", "Start Up Loans Company"] },
+  "united states":       { region: "North America",    focus: "SBA programs, venture capital, CDFI",                        orgs: ["SBA (Small Business Administration)", "SBDC Network", "ICA Fund", "Accion US"] },
+  "usa":                 { region: "North America",    focus: "SBA programs, venture capital, CDFI",                        orgs: ["SBA (Small Business Administration)", "SBDC Network", "ICA Fund"] },
+  "canada":              { region: "North America",    focus: "BDC programs, innovation, export",                           orgs: ["BDC (Business Development Bank of Canada)", "EDC (Export Development Canada)", "NRC-IRAP", "Futurpreneur Canada"] },
+  "australia":           { region: "Oceania",          focus: "Small business grants, innovation, R&D",                     orgs: ["Business Enterprise Centres Australia", "AusIndustry", "CSIRO", "Australian Small Business Advisory Services"] },
+};
+
+function lookupGeoSupport(location: { country?: string; display?: string; city?: string } | null) {
+  if (!location) return null;
+  const needle = `${(location.country || "").toLowerCase()} ${(location.display || "").toLowerCase()}`;
+  for (const [key, data] of Object.entries(GEO_SUPPORT)) {
+    if (needle.includes(key)) return { ...data };
+  }
+  return null;
+}
+
+// ── Regional support body — geo-aware ─────────────────────────────────────────
+
+function RegionalSupportBody({ description }: { description: string }) {
+  const { location, insightCards, ecosystemScores } = useWorkspace();
+  const geoData = lookupGeoSupport(location);
+  const priorityDomain = Object.entries(ecosystemScores)
+    .filter(([, v]) => v > 0)
+    .sort(([, a], [, b]) => b - a)[0]?.[0] ?? null;
+
+  if (!location) {
+    return (
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-1.5 p-2 rounded-md bg-gray-50 border border-gray-100">
+          <MapPin size={11} className="text-gray-300 shrink-0" />
+          <p className="text-[11px] text-gray-400 italic leading-relaxed">Set your location in the workspace header to surface regional support organisations.</p>
+        </div>
+        <p className="text-[10px] text-gray-400 leading-relaxed pt-1">{description}</p>
+      </div>
+    );
+  }
+
+  const GLOBAL_FALLBACK = [
+    "IFC (International Finance Corporation)",
+    "World Bank SME Finance",
+    "UNDP SDG Finance Hub",
+    "OECD SME Policy Network",
+    "African Development Bank (AfDB)",
+    "Asian Development Bank (ADB)",
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div className="p-2 rounded-md bg-[#f0f8e8] border border-[#c8e89a]">
+        <div className="flex items-center gap-1.5 mb-0.5">
+          <MapPin size={10} className="text-[#4a8a10] shrink-0" />
+          <p className="text-[9px] font-bold text-[#4a8a10] uppercase tracking-wider">
+            {geoData ? `${geoData.region} — ` : ""}{location.display}
+          </p>
+        </div>
+        {geoData && <p className="text-[10px] text-gray-600 leading-relaxed">{geoData.focus}</p>}
+      </div>
+
+      <div>
+        <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+          {geoData ? "Support Organisations" : "Global Resources"}
+        </p>
+        <ul className="space-y-1.5">
+          {(geoData ? geoData.orgs : GLOBAL_FALLBACK).map((org) => (
+            <li key={org} className="flex items-start gap-1.5">
+              <span className="text-[#8dc63f] font-bold text-[10px] mt-0.5 shrink-0">·</span>
+              <p className="text-[11px] text-gray-700 leading-snug">{org}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {insightCards.length > 0 && (
+        <div className="border-t border-gray-100 pt-2">
+          <p className="text-[10px] text-gray-400 italic leading-relaxed">
+            {insightCards.length} insight{insightCards.length !== 1 ? "s" : ""} from your synthesis
+            {priorityDomain ? ` · Priority domain: ${priorityDomain}` : ""}.
+            Match these organisations to your top action items.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Ecosystem → Recommendations weighting ─────────────────────────────────────
 
 function weightCard(card: InsightCard, scores: Record<string, number>): number {
@@ -278,6 +400,10 @@ function CardBody({ optionId, description }: { optionId: string; description: st
 
   if (optionId === "org-structure") {
     return <OrgStructureBody description={description} />;
+  }
+
+  if (optionId === "geo-support") {
+    return <RegionalSupportBody description={description} />;
   }
 
   if (optionId === "launch-plan") {

@@ -200,6 +200,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setSessionId(session.id);
     setIngestedFiles([]);
     setNotesState("");
+    setIntegrationTextsState({});
+    setInsightCardsState([]);
+    setPersonalStyleCardsState([]);
+    setEcosystemScoresState({});
+    setTopPriorityLensState(null);
+    setDesignSignalState(null);
+    setInventorySortModeState(null);
+    setInventoryFiles([]);
   }, []);
 
   const addFile = useCallback((file: IngestedFile) => {
