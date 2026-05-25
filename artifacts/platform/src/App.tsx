@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import {
   User, BarChart2, Puzzle, Lightbulb, GitMerge,
   Globe, Star, Pen, ShoppingBag, Package,
-  RefreshCw, MapPin, Search, Loader2, XCircle,
+  RefreshCw, MapPin, Search,
   ChevronDown, ChevronRight, X, GripVertical, Zap,
 } from "lucide-react";
 import { FrameworkAccordionCard, FRAMEWORK_REGIONS } from "./FrameworkPanel";
@@ -447,62 +447,71 @@ export default function App() {
 function AppInner() {
   const [openPanels, setOpenPanels] = useState<PanelState[]>([]);
   const { location, setLocation } = useWorkspace();
-  const [geoStatus, setGeoStatus] = useState<"idle" | "loading" | "error">("idle");
-  const [geoError, setGeoError] = useState<string | null>(null);
+  const [locationInput, setLocationInput] = useState("");
+  const [locationLoading, setLocationLoading] = useState(false);
 
-  const handleSetLocation = useCallback(async () => {
-    if (location) {
-      setLocation(null);
-      setGeoStatus("idle");
-      setGeoError(null);
-      return;
+  const applyReverseGeocode = useCallback(async (lat: number, lng: number) => {
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
+        { headers: { "Accept-Language": "en" } }
+      );
+      const data = await res.json() as {
+        address?: { city?: string; town?: string; village?: string; county?: string; state?: string; country?: string; country_code?: string; };
+        display_name?: string;
+      };
+      const addr = data.address || {};
+      const city = addr.city || addr.town || addr.village || addr.county || addr.state || "";
+      const country = addr.country || "";
+      const countryCode = (addr.country_code || "").toUpperCase();
+      const fallback = data.display_name ? data.display_name : `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      const display = [city, countryCode || country].filter(Boolean).join(", ") || fallback;
+      setLocation({ lat, lng, display, city, country });
+      setLocationInput(display);
+    } catch {
+      const display = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      setLocation({ lat, lng, display });
+      setLocationInput(display);
     }
-    if (!navigator.geolocation) {
-      setGeoError("Geolocation not supported by your browser");
-      setGeoStatus("error");
-      return;
+  }, [setLocation]);
+
+  useEffect(() => {
+    if (navigator.geolocation) {
+      setLocationLoading(true);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          applyReverseGeocode(pos.coords.latitude, pos.coords.longitude)
+            .finally(() => setLocationLoading(false));
+        },
+        () => { setLocationLoading(false); },
+        { timeout: 10000, maximumAge: 300000 }
+      );
     }
-    setGeoStatus("loading");
-    setGeoError(null);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude: lat, longitude: lng } = pos.coords;
-        try {
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
-            { headers: { "Accept-Language": "en" } }
-          );
-          const data = await res.json() as {
-            address?: {
-              city?: string; town?: string; village?: string;
-              county?: string; state?: string; country?: string; country_code?: string;
-            };
-            display_name?: string;
-          };
-          const addr = data.address || {};
-          const city = addr.city || addr.town || addr.village || addr.county || addr.state || "";
-          const country = addr.country || "";
-          const countryCode = (addr.country_code || "").toUpperCase();
-          const fallback = data.display_name ? data.display_name : `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-          const display = [city, countryCode || country].filter(Boolean).join(", ") || fallback;
-          setLocation({ lat, lng, display, city, country });
-          setGeoStatus("idle");
-        } catch {
-          setLocation({ lat, lng, display: `${lat.toFixed(4)}, ${lng.toFixed(4)}` });
-          setGeoStatus("idle");
-        }
-      },
-      (err) => {
-        setGeoStatus("error");
-        setGeoError(
-          err.code === 1 ? "Location access denied" :
-          err.code === 2 ? "Location unavailable" :
-          "Location request timed out"
-        );
-      },
-      { timeout: 10000, maximumAge: 300000 }
-    );
-  }, [location, setLocation]);
+  }, [applyReverseGeocode]);
+
+  const handleLocationSubmit = useCallback(async () => {
+    const query = locationInput.trim();
+    if (!query) { setLocation(null); return; }
+    setLocationLoading(true);
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`,
+        { headers: { "Accept-Language": "en" } }
+      );
+      const results = await res.json() as Array<{ lat: string; lon: string; display_name: string; address?: { city?: string; town?: string; village?: string; county?: string; state?: string; country?: string; country_code?: string; } }>;
+      if (results.length > 0) {
+        const r = results[0];
+        const addr = r.address || {};
+        const city = addr.city || addr.town || addr.village || addr.county || addr.state || "";
+        const country = addr.country || "";
+        const countryCode = (addr.country_code || "").toUpperCase();
+        const display = [city, countryCode || country].filter(Boolean).join(", ") || r.display_name;
+        setLocation({ lat: parseFloat(r.lat), lng: parseFloat(r.lon), display, city, country });
+        setLocationInput(display);
+      }
+    } catch { }
+    setLocationLoading(false);
+  }, [locationInput, setLocation]);
 
   const toggleTool = (toolName: string) => {
     setOpenPanels((prev) => {
@@ -560,34 +569,19 @@ function AppInner() {
             <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 text-gray-600">
               <RefreshCw size={11} className="text-blue-500" /> Syncing...
             </button>
-            <button
-              onClick={handleSetLocation}
-              disabled={geoStatus === "loading"}
-              title={location ? `${location.display} — click to clear` : geoError ? geoError : "Detect your location"}
-              className={`flex items-center gap-1 px-2.5 py-1 text-xs border rounded transition-colors
-                ${location
-                  ? "border-[#8dc63f] bg-[#f0f8e8] text-[#4a7a10] hover:bg-[#e4f4d0]"
-                  : geoStatus === "error"
-                    ? "border-red-200 bg-red-50 text-red-600 hover:bg-red-100"
-                    : "border-gray-200 text-gray-600 hover:bg-gray-50"
-                }
-                disabled:opacity-60 disabled:cursor-not-allowed`}
-            >
-              {geoStatus === "loading" ? (
-                <Loader2 size={11} className="animate-spin" />
-              ) : geoStatus === "error" ? (
-                <XCircle size={11} />
-              ) : (
-                <MapPin size={11} className={location ? "text-[#6aaa1e]" : ""} />
-              )}
-              {geoStatus === "loading"
-                ? "Locating…"
-                : geoStatus === "error"
-                  ? (geoError ? geoError : "Error")
-                  : location
-                    ? location.display
-                    : "Set location"}
-            </button>
+            <div className="flex items-center gap-1 px-2 py-1 text-xs border border-gray-200 rounded bg-white">
+              <MapPin size={11} className={location ? "text-[#6aaa1e] shrink-0" : "text-gray-400 shrink-0"} />
+              <input
+                type="text"
+                value={locationInput}
+                onChange={(e) => setLocationInput(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") handleLocationSubmit(); }}
+                onBlur={handleLocationSubmit}
+                placeholder={locationLoading ? "Detecting…" : "Enter location…"}
+                disabled={locationLoading}
+                className="w-32 bg-transparent outline-none text-gray-700 placeholder-gray-400 disabled:placeholder-gray-300"
+              />
+            </div>
             <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 bg-[#f0f8e8] text-gray-600">
               <Search size={11} /> Search
             </button>
