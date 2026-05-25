@@ -517,13 +517,12 @@ function AppInner() {
     setOpenPanels((prev) => {
       const exists = prev.find((p) => p.toolName === toolName);
       if (exists) return prev.filter((p) => p.toolName !== toolName);
-      const isSynthesize = toolName === "Synthesize";
       return [...prev, {
         toolName,
         optionsOpen: false,
-        checkedItems: isSynthesize ? ["generate"] : [],
+        checkedItems: [],
         autoIntegrate: false,
-        expandedCards: isSynthesize ? ["generate"] : [],
+        expandedCards: [],
       }];
     });
   };
