@@ -45,6 +45,33 @@ function lookupGeoEcosystem(location: { country?: string; display?: string; city
   return null;
 }
 
+// ── Lens → domain score calculator (mirrors PipelineBridge, runs inside card effects) ──
+
+const LENS_DOMAIN_MAP: Record<string, { domain: string; weight: number }[]> = {
+  "Systems Thinking":               [{ domain: "business",  weight: 3 }],
+  "Complexity Theory":              [{ domain: "business",  weight: 3 }],
+  "Ikigai":                         [{ domain: "business",  weight: 2 }, { domain: "cultural",   weight: 2 }],
+  "Ubuntu":                         [{ domain: "community", weight: 4 }],
+  "Feminist Economics":             [{ domain: "community", weight: 3 }],
+  "Appreciative Inquiry":           [{ domain: "community", weight: 3 }],
+  "Decolonial Analysis":            [{ domain: "community", weight: 2 }, { domain: "cultural",   weight: 2 }],
+  "Spiral Dynamics":                [{ domain: "cultural",  weight: 3 }],
+  "Confucian Ethics":               [{ domain: "cultural",  weight: 4 }],
+  "Cultural Dimensions (Hofstede)":[{ domain: "cultural",  weight: 3 }],
+  "Indigenous Knowledge Systems":   [{ domain: "cultural",  weight: 2 }, { domain: "ecological", weight: 3 }],
+  "Regenerative Design":            [{ domain: "ecological",weight: 4 }],
+};
+
+function computeDomainScore(domain: string, cards: { lens: string }[]): number {
+  let sum = 0, count = 0;
+  cards.forEach((card) => {
+    (LENS_DOMAIN_MAP[card.lens] || []).forEach(({ domain: d, weight }) => {
+      if (d === domain) { sum += weight; count += 1; }
+    });
+  });
+  return count > 0 ? Math.min(4, sum / count) : 0;
+}
+
 function GeoContextNote({ text }: { text: string }) {
   return (
     <div className="mb-2.5 p-2 rounded bg-slate-50 border border-slate-100">
@@ -147,22 +174,23 @@ function RadarChart({ levels, onSet }: { levels: Record<string, number>; onSet: 
 }
 
 function BusinessCard({ onRemove, isExpanded, onToggle }: CardProps) {
-  const { setIntegrationText, setEcosystemScore, ecosystemScores, insightCards, location } = useWorkspace();
+  const { setIntegrationText, setEcosystemScore, insightCards, location } = useWorkspace();
   const [levels, setLevels] = useState<Record<string, number>>(Object.fromEntries(BIZ_DOMAINS.map((d) => [d.id, 0])));
   const geoCtx = lookupGeoEcosystem(location);
   const insightSig = insightCards.length > 0 ? insightCards[0].id : "";
 
-  // Sync from PipelineBridge when synthesis produces new cards
+  // Compute score directly from insightCards — avoids cross-effect timing race with PipelineBridge
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const score = ecosystemScores.business || 0;
+    const score = computeDomainScore("business", insightCards);
     if (score === 0) return;
     const lvl = Math.min(4, Math.max(1, Math.round(score)));
     const newLevels = Object.fromEntries(BIZ_DOMAINS.map((d) => [d.id, lvl]));
     setLevels(newLevels);
     const parts = BIZ_DOMAINS.map((d) => `${d.label}: ${SIGNAL_LABELS[lvl]}`);
     setIntegrationText("business-intel", `Business Intelligence\n${parts.join("\n")}`);
-  }, [insightSig]); // fires only when new synthesis cards arrive
+    setEcosystemScore("business", score);
+  }, [insightSig]);
 
   const handleSet = useCallback((id: string, val: number) => {
     setLevels((prev) => {
@@ -252,16 +280,16 @@ function StakeholderHeatmap({ active, onToggle }: { active: Set<string>; onToggl
 }
 
 function CommunityCard({ onRemove, isExpanded, onToggle }: CardProps) {
-  const { setIntegrationText, setEcosystemScore, ecosystemScores, insightCards, location } = useWorkspace();
+  const { setIntegrationText, setEcosystemScore, insightCards, location } = useWorkspace();
   const [sentiment, setSentiment] = useState<string | null>(null);
   const [active, setActive] = useState<Set<string>>(new Set());
   const geoCtx = lookupGeoEcosystem(location);
   const insightSig = insightCards.length > 0 ? insightCards[0].id : "";
 
-  // Sync from PipelineBridge — uses geo stakeholder preset when available
+  // Compute score directly from insightCards — avoids cross-effect timing race with PipelineBridge
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const score = ecosystemScores.community || 0;
+    const score = computeDomainScore("community", insightCards);
     if (score === 0) return;
     const newSentiment = score >= 3 ? "growing" : "neutral";
     setSentiment(newSentiment);
@@ -275,7 +303,7 @@ function CommunityCard({ onRemove, isExpanded, onToggle }: CardProps) {
     const stkLabels = STAKEHOLDERS.filter((s) => selected.has(s.id)).map((s) => s.label).join(", ");
     setIntegrationText("community-intel", `Community Intelligence\nSentiment: ${sentLabel}\nStakeholders: ${stkLabels}`);
     setEcosystemScore("community", score);
-  }, [insightSig]); // fires only when new synthesis cards arrive
+  }, [insightSig]);
 
   const sync = useCallback((s: string | null, a: Set<string>) => {
     const parts: string[] = [];
@@ -329,22 +357,23 @@ function VennDiagram({ levels, onCycle }: { levels: Record<string, number>; onCy
 }
 
 function CulturalCard({ onRemove, isExpanded, onToggle }: CardProps) {
-  const { setIntegrationText, setEcosystemScore, ecosystemScores, insightCards, location } = useWorkspace();
+  const { setIntegrationText, setEcosystemScore, insightCards, location } = useWorkspace();
   const [levels, setLevels] = useState<Record<string, number>>(Object.fromEntries(CULTURAL_LENSES.map((l) => [l.id, 0])));
   const geoCtx = lookupGeoEcosystem(location);
   const insightSig = insightCards.length > 0 ? insightCards[0].id : "";
 
-  // Sync from PipelineBridge
+  // Compute score directly from insightCards — avoids cross-effect timing race with PipelineBridge
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const score = ecosystemScores.cultural || 0;
+    const score = computeDomainScore("cultural", insightCards);
     if (score === 0) return;
     const lvl = Math.min(3, Math.max(1, Math.round(score)));
     const newLevels = Object.fromEntries(CULTURAL_LENSES.map((l) => [l.id, lvl]));
     setLevels(newLevels);
     const parts = CULTURAL_LENSES.map((l) => `${l.label}: ${INTENSITY_LABELS[lvl]}`);
     setIntegrationText("cultural-intel", `Cultural Intelligence\n${parts.join("\n")}`);
-  }, [insightSig]); // fires only when new synthesis cards arrive
+    setEcosystemScore("cultural", score);
+  }, [insightSig]);
 
   const cycle = useCallback((id: string) => {
     setLevels((prev) => {
@@ -413,22 +442,23 @@ function EcologicalHeatmap({ levels, onSet }: { levels: Record<string, number>; 
 }
 
 function EcologicalCard({ onRemove, isExpanded, onToggle }: CardProps) {
-  const { setIntegrationText, setEcosystemScore, ecosystemScores, insightCards, location } = useWorkspace();
+  const { setIntegrationText, setEcosystemScore, insightCards, location } = useWorkspace();
   const [levels, setLevels] = useState<Record<string, number>>(Object.fromEntries(ECO_AREAS.map((a) => [a.id, 0])));
   const geoCtx = lookupGeoEcosystem(location);
   const insightSig = insightCards.length > 0 ? insightCards[0].id : "";
 
-  // Sync from PipelineBridge
+  // Compute score directly from insightCards — avoids cross-effect timing race with PipelineBridge
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const score = ecosystemScores.ecological || 0;
+    const score = computeDomainScore("ecological", insightCards);
     if (score === 0) return;
     const lvl = Math.min(4, Math.max(1, Math.round(score)));
     const newLevels = Object.fromEntries(ECO_AREAS.map((a) => [a.id, lvl]));
     setLevels(newLevels);
     const parts = ECO_AREAS.map((a) => `${a.label}: ${ECO_COLS[lvl]} impact`);
     setIntegrationText("ecological-intel", `Ecological Intelligence\n${parts.join("\n")}`);
-  }, [insightSig]); // fires only when new synthesis cards arrive
+    setEcosystemScore("ecological", score);
+  }, [insightSig]);
 
   const handleSet = useCallback((id: string, val: number) => {
     setLevels((prev) => {
