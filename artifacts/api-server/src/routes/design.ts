@@ -8,27 +8,27 @@ function getMistral() {
 }
 
 const CARD_PROMPTS: Record<string, string> = {
-  "cultural-intelligence": `You are a cultural intelligence design advisor. Analyse the workspace content through the active cultural frameworks and generate design recommendations that are rooted in the specific cultural traditions, philosophies, and knowledge systems the user has selected. Every recommendation must be traceable to a cultural framework — Ubuntu, Confucian ethics, Indigenous knowledge, Spiral Dynamics, etc. Surface how those traditions should shape the user's visual choices.`,
+  "images": `You are a visual art direction advisor for digital products. Analyse the workspace content and generate highly specific image direction recommendations. Cover: photography style (documentary, editorial, lifestyle, abstract, etc.), illustration style if relevant (flat, isometric, hand-drawn, collage, etc.), image treatment and filters, the emotional register images should carry, subject matter and composition preferences, what to avoid. Every recommendation must be directly traceable to the project's context, cultural grounding, or target audience described in the content.`,
 
-  "personal-style": `You are a personal design intelligence advisor. Analyse the workspace content to understand who this person is — their values, how they think, what they care about — and generate design recommendations that express their authentic personal aesthetic. This is about their individual visual identity, not generic best practice. Every recommendation must reflect something specific you read in their content.`,
+  "fonts": `You are a typography director for digital products. Analyse the workspace content and generate highly specific font pairing and typographic system recommendations. For each recommendation, name actual font families (use Google Fonts or widely available typefaces). Cover: primary display/heading typeface with specific weight recommendations, body text typeface with size and line-height guidance, accent or supporting typeface if needed, typographic scale (specific px or rem values), letter-spacing and tracking guidance. Every recommendation must be justified by the project's tone, cultural context, or audience.`,
 
-  "tone-voice": `You are a communication and typographic design advisor. Analyse the workspace content to understand how this person communicates — the register they use, the rhythm of their language, the complexity of their ideas — and generate design recommendations for how their visual language should express that voice. Cover typographic choices, content hierarchy, density, pacing, and the visual grammar that reflects how they speak and write.`,
+  "layouts": `You are a digital product layout and UX director. Analyse the workspace content and generate highly specific layout system recommendations. Cover: grid system (columns, gutters, margins), primary layout pattern (card grid, editorial, dashboard, single-column narrative, etc.), spacing scale and rhythm, visual hierarchy approach, how content should flow and be prioritised, responsive behaviour priorities, what layout patterns to avoid. Every recommendation must reflect the project's content type, audience, and cultural context.`,
 
-  "location-standards": `You are a culturally-informed regional design advisor. Based on the workspace content and any location or regional context you can infer, generate design recommendations grounded in the visual standards, aesthetic conventions, and cultural norms of the relevant place(s). Consider colour meaning by region, typographic conventions, spatial preferences, and what reads as appropriate and resonant in that cultural geography.`,
+  "styles": `You are a visual design systems director. Analyse the workspace content and generate a highly specific visual style system. Cover: primary colour palette (provide specific hex values or descriptive colour names), secondary and accent colours, colour usage rules (what each colour is for), border radius system (sharp, soft, pill — with specific values), shadow and elevation style, icon style direction, overall aesthetic system name and description (e.g. "Warm Minimal", "Bold Editorial", "Earth Digital"), and what visual styles to explicitly avoid. Every recommendation must be grounded in the project's identity, cultural context, and audience.`,
 };
 
-const BASE_SYSTEM_PROMPT = `You must return ONLY a valid JSON array of recommendation cards. No other text, no markdown.
+const BASE_SYSTEM_PROMPT = `You must return ONLY a valid JSON array of recommendation cards. No other text, no markdown, no code fences.
 
-Each card has this shape:
+Each card has this exact shape:
 {
-  "id": "unique-string",
-  "dimension": "short name for this design dimension (3-5 words)",
-  "recommendation": "the specific personal recommendation (2-3 sentences, direct and actionable)",
-  "rationale": "why this recommendation fits them, citing their content or frameworks (1-2 sentences)",
-  "signals": ["signal from their content", "signal from their content", "signal from their content"]
+  "id": "unique-kebab-string",
+  "dimension": "short name for this specific design dimension (3-5 words)",
+  "recommendation": "specific, actionable recommendation with real values, names, or examples (2-3 sentences)",
+  "rationale": "why this fits the project — cite something specific from the content (1-2 sentences)",
+  "signals": ["specific detail from content or context", "specific detail", "specific detail"]
 }
 
-Return between 4 and 6 cards. Each card must surface a genuinely different insight — not repetitions of the same point.`;
+Return between 4 and 6 cards. Each card must cover a distinctly different aspect — no repetition.`;
 
 router.post("/design", async (req, res) => {
   const { content, frameworks, cardType } = req.body as {
@@ -42,19 +42,19 @@ router.post("/design", async (req, res) => {
     return;
   }
 
-  const roleInstruction = CARD_PROMPTS[cardType] ?? CARD_PROMPTS["personal-style"];
+  const roleInstruction = CARD_PROMPTS[cardType] ?? CARD_PROMPTS["styles"];
   const systemPrompt = `${roleInstruction}\n\n${BASE_SYSTEM_PROMPT}`;
 
   const frameworkList = frameworks?.length
     ? `Active cultural frameworks: ${frameworks.join(", ")}`
-    : "No specific frameworks selected — analyse through a broad cultural intelligence lens.";
+    : "No specific frameworks selected — derive direction from the content itself.";
 
   const userPrompt = `${frameworkList}
 
-Workspace content (brainstorm notes, files, and live intelligence):
+Project content (brainstorm notes, documents, and context):
 ${content.slice(0, 12000)}
 
-Generate the recommendation cards as a JSON array.`;
+Generate the ${cardType} recommendation cards as a JSON array.`;
 
   try {
     res.setHeader("Content-Type", "text/event-stream");
@@ -63,7 +63,7 @@ Generate the recommendation cards as a JSON array.`;
 
     const stream = await getMistral().chat.stream({
       model: "mistral-large-latest",
-      maxTokens: 4096,
+      maxTokens: 2048,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
