@@ -136,6 +136,9 @@ interface WorkspaceContextValue {
   // ── Session ─────────────────────────────────────────────────────────────────
   sessionId: string | null;
   newSession: () => Promise<void>;
+  // ── Submit gate ─────────────────────────────────────────────────────────────
+  submitCount: number;
+  triggerSubmit: () => void;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue>({
@@ -181,6 +184,8 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   integrationConnectionsPayload: { hyperlinks: [], apis: [], databases: [], totalCount: 0 },
   sessionId: null,
   newSession: async () => {},
+  submitCount: 0,
+  triggerSubmit: () => {},
 });
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
@@ -359,6 +364,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
     localStorage.setItem("startbox:scrapes", JSON.stringify(toStore));
   }, [scrapeResults]);
+
+  // ── Submit gate ──────────────────────────────────────────────────────────
+  const [submitCount, setSubmitCount] = useState(0);
+  const triggerSubmit = useCallback(() => setSubmitCount((c) => c + 1), []);
 
   // ── Start a fresh session (clears current workspace) ──────────────────────
   const newSession = useCallback(async () => {
@@ -601,6 +610,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       topPriorityLens, setTopPriorityLens,
       designSignal, setDesignSignal,
       sessionId, newSession,
+      submitCount, triggerSubmit,
     }}>
       {children}
     </WorkspaceContext.Provider>

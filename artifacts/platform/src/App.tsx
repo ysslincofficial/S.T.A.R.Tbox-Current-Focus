@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
-  User, BarChart2, Puzzle, Lightbulb, GitMerge,
+  User, BarChart2, Puzzle, Lightbulb,
   Globe, Star, Pen, ShoppingBag, Package,
-  RefreshCw, MapPin, Search, Plus,
+  RefreshCw, MapPin, Search, Send,
   ChevronDown, ChevronRight, X, GripVertical, Zap,
 } from "lucide-react";
 import { FrameworkAccordionCard, FRAMEWORK_REGIONS } from "./FrameworkPanel";
@@ -14,7 +14,6 @@ import { DesignPanelContainer, DESIGN_OPTIONS } from "./DesignPanel";
 import { MarketplaceAccordionCard, MARKETPLACE_OPTIONS } from "./MarketplacePanel";
 import { InventoryContent, INVENTORY_OPTIONS, type SortMode } from "./InventoryPanel";
 import { IdentityAccordionCard, IDENTITY_OPTIONS } from "./IdentityPanel";
-import { GenerateCard } from "./SynthesizePanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 
 // ── Pipeline Bridge — wires Synthesize → Ecosystem → Recommendations ──────────
@@ -101,13 +100,6 @@ const TOOLS = [
     name: "Brainstorm", icon: Lightbulb, customCard: "brainstorm",
     description: "Load any file type to ingest into the workspace. Every word and line is captured in full — no summarisation.",
     options: BRAINSTORM_CATEGORIES.map((c) => ({ id: c.id, label: c.label, action: "", content: "" })),
-  },
-  {
-    name: "Synthesize", icon: GitMerge,
-    description: "Distil all workspace information into clear, actionable insights.",
-    options: [
-      { id: "generate", label: "Generate", action: "Generate", content: "" },
-    ],
   },
   {
     name: "Ecosystem", icon: Globe, customCard: "ecosystem",
@@ -320,7 +312,6 @@ function ToolWindow({
   const isIdentity    = "customCard" in tool && tool.customCard === "identity";
   const isMarketplace = "customCard" in tool && tool.customCard === "marketplace";
   const isInventory   = "customCard" in tool && tool.customCard === "inventory";
-  const isSynthesize = tool.name === "Synthesize";
   const activeOptions = isInventory
     ? tool.options
     : tool.options.filter((o) => panel.checkedItems.includes(o.id));
@@ -488,17 +479,6 @@ function ToolWindow({
                     />
                   );
                 }
-                if (isSynthesize) {
-                  return (
-                    <GenerateCard
-                      key={opt.id}
-                      isExpanded={panel.expandedCards.includes(opt.id)}
-                      onToggle={() => onToggleCard(opt.id)}
-                      onRemove={() => onRemoveCard(opt.id)}
-                      autoIntegrate={panel.autoIntegrate}
-                    />
-                  );
-                }
                 return (
                   <AccordionCard
                     key={opt.id}
@@ -530,8 +510,8 @@ export default function App() {
 function AppInner() {
   const [openPanels, setOpenPanels] = useState<PanelState[]>([]);
   const [globalAutoIntegrate, setGlobalAutoIntegrate] = useState(false);
-  const { location, setLocation, newSession } = useWorkspace();
-  const [startingSession, setStartingSession] = useState(false);
+  const { location, setLocation, triggerSubmit } = useWorkspace();
+
 
   const enableAutoIntegrate = useCallback(() => {
     setGlobalAutoIntegrate(true);
@@ -677,17 +657,14 @@ function AppInner() {
               <Search size={11} /> Search
             </button>
             <button
-              onClick={async () => {
-                setStartingSession(true);
-                await newSession();
+              onClick={() => {
                 enableAutoIntegrate();
-                setStartingSession(false);
+                triggerSubmit();
               }}
-              disabled={startingSession}
-              title="Start a new session"
-              className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 text-gray-600 disabled:opacity-50"
+              title="Submit workspace for AI synthesis"
+              className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 bg-[#f0f8e8] text-[#4a8a10] font-semibold disabled:opacity-50"
             >
-              <Plus size={11} /> New Session
+              <Send size={11} /> Submit
             </button>
           </div>
         </div>
