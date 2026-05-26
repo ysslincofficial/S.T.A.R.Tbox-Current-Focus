@@ -12,7 +12,7 @@ import { EcosystemAccordionCard, ECOSYSTEM_CARDS } from "./EcosystemPanel";
 import { RecommendationsAccordionCard, RECOMMENDATION_OPTIONS } from "./RecommendationsPanel";
 import { DesignPanelContainer, DESIGN_OPTIONS } from "./DesignPanel";
 import { MarketplaceAccordionCard, MARKETPLACE_OPTIONS } from "./MarketplacePanel";
-import { InventoryAccordionCard, INVENTORY_OPTIONS, type SortMode } from "./InventoryPanel";
+import { InventoryContent, INVENTORY_OPTIONS, type SortMode } from "./InventoryPanel";
 import { IdentityAccordionCard, IDENTITY_OPTIONS } from "./IdentityPanel";
 import { GenerateCard } from "./SynthesizePanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
@@ -371,7 +371,9 @@ function ToolWindow({
 
       {/* Window body */}
       <div className="flex-1 overflow-y-auto bg-white">
-        {activeOptions.length === 0 ? (
+        {isInventory ? (
+          <InventoryContent sort={panel.inventorySort ?? "alpha"} />
+        ) : activeOptions.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full px-6 text-center">
             <p className="text-sm font-semibold text-gray-600 mb-1">{tool.name}</p>
             <p className="text-xs text-gray-400 leading-relaxed">{tool.description}</p>
@@ -470,21 +472,6 @@ function ToolWindow({
                       onToggle={() => onToggleCard(opt.id)}
                       onRemove={() => onRemoveCard(opt.id)}
                       autoIntegrate={panel.autoIntegrate}
-                    />
-                  );
-                }
-                if (isInventory) {
-                  const option = INVENTORY_OPTIONS.find((o) => o.id === opt.id);
-                  if (!option) return null;
-                  return (
-                    <InventoryAccordionCard
-                      key={opt.id}
-                      option={option}
-                      isExpanded={panel.expandedCards.includes(opt.id)}
-                      onToggle={() => onToggleCard(opt.id)}
-                      onRemove={() => onRemoveCard(opt.id)}
-                      autoIntegrate={panel.autoIntegrate}
-                      sortOverride={panel.inventorySort ?? "alpha"}
                     />
                   );
                 }
