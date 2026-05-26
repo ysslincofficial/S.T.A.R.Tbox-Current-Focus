@@ -1,10 +1,10 @@
 import { Router, type IRouter } from "express";
-import Groq from "groq-sdk";
+import { Mistral } from "@mistralai/mistralai";
 
 const router: IRouter = Router();
 
-function getGroq() {
-  return new Groq({ apiKey: process.env["GROQ_API_KEY"] });
+function getMistral() {
+  return new Mistral({ apiKey: process.env["MISTRAL_API_KEY"] });
 }
 
 const CULTURAL_FRAMEWORKS: Record<string, string> = {
@@ -94,19 +94,18 @@ Return all insight cards as a single JSON array covering every framework above.`
   try {
     const maxTokens = Math.min(4096, frameworkList.length * 500 + 500);
 
-    const stream = await getGroq().chat.completions.create({
-      model: "llama-3.3-70b-versatile",
-      max_tokens: maxTokens,
+    const stream = await getMistral().chat.stream({
+      model: "mistral-large-latest",
+      maxTokens: maxTokens,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
       ],
-      stream: true,
     });
 
     let fullResponse = "";
-    for await (const chunk of stream) {
-      const delta = chunk.choices[0]?.delta?.content;
+    for await (const event of stream) {
+      const delta = event.data.choices[0]?.delta?.content;
       if (delta) {
         fullResponse += delta;
         res.write(`data: ${JSON.stringify({ chunk: delta })}\n\n`);

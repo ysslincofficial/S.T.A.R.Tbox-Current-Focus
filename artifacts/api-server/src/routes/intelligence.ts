@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import Groq from "groq-sdk";
+import { Mistral } from "@mistralai/mistralai";
 import {
   extractTopics,
   detectRegion,
@@ -13,8 +13,8 @@ import {
 
 const router: IRouter = Router();
 
-function getGroq() {
-  return new Groq({ apiKey: process.env["GROQ_API_KEY"] });
+function getMistral() {
+  return new Mistral({ apiKey: process.env["MISTRAL_API_KEY"] });
 }
 
 // ── Gather real web data per integration type ────────────────────────────────
@@ -170,18 +170,17 @@ Intelligence type needed: ${typeLabel}
 
 Synthesize the retrieved data above into 4–6 actionable ${typeLabel} intelligence findings for this project. Every factual claim must be grounded in the source data above and cite the source.`;
 
-    const stream = await getGroq().chat.completions.create({
-      model: "llama-3.3-70b-versatile",
-      max_tokens: 900,
+    const stream = await getMistral().chat.stream({
+      model: "mistral-large-latest",
+      maxTokens: 900,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
       ],
-      stream: true,
     });
 
-    for await (const chunk of stream) {
-      const delta = chunk.choices[0]?.delta?.content;
+    for await (const event of stream) {
+      const delta = event.data.choices[0]?.delta?.content;
       if (delta) {
         res.write(`data: ${JSON.stringify({ chunk: delta })}\n\n`);
       }
@@ -219,18 +218,17 @@ async function handleInternalType(
   res.setHeader("Connection", "keep-alive");
 
   try {
-    const stream = await getGroq().chat.completions.create({
-      model: "llama-3.3-70b-versatile",
-      max_tokens: 600,
+    const stream = await getMistral().chat.stream({
+      model: "mistral-large-latest",
+      maxTokens: 600,
       messages: [
         { role: "system", content: instruction },
         { role: "user", content: content.slice(0, 3000) },
       ],
-      stream: true,
     });
 
-    for await (const chunk of stream) {
-      const delta = chunk.choices[0]?.delta?.content;
+    for await (const event of stream) {
+      const delta = event.data.choices[0]?.delta?.content;
       if (delta) res.write(`data: ${JSON.stringify({ chunk: delta })}\n\n`);
     }
 
@@ -278,17 +276,16 @@ ${content.slice(0, 5000)}
 Return JSON with suggestedIds and rationale.`;
 
   try {
-    const response = await getGroq().chat.completions.create({
-      model: "llama-3.3-70b-versatile",
-      max_tokens: 300,
+    const response = await getMistral().chat.complete({
+      model: "mistral-large-latest",
+      maxTokens: 300,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
       ],
-      stream: false,
     });
 
-    const raw = response.choices[0]?.message?.content ?? "{}";
+    const raw = (response.choices?.[0]?.message?.content as string) ?? "{}";
     const jsonMatch = raw.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       res.json({ suggestedIds: [], rationale: "" });

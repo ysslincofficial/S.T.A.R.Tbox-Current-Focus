@@ -1,2 +1,3 @@
 - [Default profile + session persistence](default-profile-session.md) — no-auth default user/project seeded at startup; sessions, documents, notes persist to PostgreSQL
 - [Token budget architecture](token-budget.md) — AI token exhaustion fixes: synthesize capped 1500 tokens/3500 chars, integrate staggered 2s apart + 800 tokens/2000 chars each
+- [AI provider: Mistral](mistral-provider.md) — switched from Groq to Mistral Large; use MISTRAL_API_KEY + @mistralai/mistralai SDK; stream() must be awaited, iterate events with event.data.choices[0]?.delta?.content
