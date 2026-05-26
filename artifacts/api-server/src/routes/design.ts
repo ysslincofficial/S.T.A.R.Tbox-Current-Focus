@@ -1,13 +1,10 @@
 import { Router, type IRouter } from "express";
-import OpenAI from "openai";
+import Groq from "groq-sdk";
 
 const router: IRouter = Router();
 
-function getOpenAI() {
-  return new OpenAI({
-    apiKey: process.env["GROQ_API_KEY"],
-    baseURL: "https://api.groq.com/openai/v1",
-  });
+function getGroq() {
+  return new Groq({ apiKey: process.env["GROQ_API_KEY"] });
 }
 
 const CARD_PROMPTS: Record<string, string> = {
@@ -64,9 +61,9 @@ Generate the recommendation cards as a JSON array.`;
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
 
-    const stream = await getOpenAI().chat.completions.create({
+    const stream = await getGroq().chat.completions.create({
       model: "llama-3.3-70b-versatile",
-      max_completion_tokens: 4096,
+      max_tokens: 4096,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },

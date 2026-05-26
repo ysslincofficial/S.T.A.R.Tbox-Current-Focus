@@ -1,13 +1,10 @@
 import { Router, type IRouter } from "express";
-import OpenAI from "openai";
+import Groq from "groq-sdk";
 
 const router: IRouter = Router();
 
-function getOpenAI() {
-  return new OpenAI({
-    apiKey: process.env["GROQ_API_KEY"],
-    baseURL: "https://api.groq.com/openai/v1",
-  });
+function getGroq() {
+  return new Groq({ apiKey: process.env["GROQ_API_KEY"] });
 }
 
 const CULTURAL_FRAMEWORKS: Record<string, string> = {
@@ -97,9 +94,9 @@ Return all insight cards as a single JSON array covering every framework above.`
   try {
     const maxTokens = Math.min(4096, frameworkList.length * 500 + 500);
 
-    const stream = await getOpenAI().chat.completions.create({
+    const stream = await getGroq().chat.completions.create({
       model: "llama-3.3-70b-versatile",
-      max_completion_tokens: maxTokens,
+      max_tokens: maxTokens,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },

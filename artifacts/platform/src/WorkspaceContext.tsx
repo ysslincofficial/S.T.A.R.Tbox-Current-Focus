@@ -244,6 +244,109 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       .catch(() => {});
   }, []);
 
+  // ── Auto-inventory: notes ─────────────────────────────────────────────────
+  useEffect(() => {
+    if (!notes.trim()) {
+      setInventoryFiles((prev) => prev.filter((f) => f.id !== "note-workspace"));
+      return;
+    }
+    const wc = notes.trim().split(/\s+/).length;
+    const entry: IngestedFile = {
+      id: "note-workspace",
+      categoryId: "notes",
+      name: "Workspace Notes",
+      mimeType: "text/plain",
+      size: notes.length,
+      content: notes,
+      dataUrl: null,
+      blobUrl: null,
+      status: "ready",
+      wordCount: wc,
+      charCount: notes.length,
+    };
+    setInventoryFiles((prev) => {
+      const exists = prev.find((f) => f.id === "note-workspace");
+      if (exists) return prev.map((f) => (f.id === "note-workspace" ? entry : f));
+      return [...prev, entry];
+    });
+  }, [notes]);
+
+  // ── Auto-inventory: insight cards (Synthesize) ────────────────────────────
+  useEffect(() => {
+    setInventoryFiles((prev) => {
+      const filtered = prev.filter((f) => !f.id.startsWith("insight-"));
+      const newEntries: IngestedFile[] = insightCards.map((card) => {
+        const content = `${card.title}\n\nLens: ${card.lens}\n\nFinding: ${card.finding}\n\nAction: ${card.action}\n\nTension: ${card.tension}`;
+        return {
+          id: `insight-${card.id}`,
+          categoryId: "synthesis",
+          name: `${card.lens}: ${card.title}`,
+          mimeType: "text/plain",
+          size: content.length,
+          content,
+          dataUrl: null,
+          blobUrl: null,
+          status: "ready",
+          wordCount: content.trim().split(/\s+/).length,
+          charCount: content.length,
+        };
+      });
+      return [...filtered, ...newEntries];
+    });
+  }, [insightCards]);
+
+  // ── Auto-inventory: personal style cards (Design) ─────────────────────────
+  useEffect(() => {
+    setInventoryFiles((prev) => {
+      const filtered = prev.filter((f) => !f.id.startsWith("style-"));
+      const newEntries: IngestedFile[] = personalStyleCards.map((card) => {
+        const content = `${card.dimension}\n\n${card.recommendation}\n\nRationale: ${card.rationale}\n\nSignals: ${card.signals.join(", ")}`;
+        return {
+          id: `style-${card.id}`,
+          categoryId: "design",
+          name: `Style: ${card.dimension}`,
+          mimeType: "text/plain",
+          size: content.length,
+          content,
+          dataUrl: null,
+          blobUrl: null,
+          status: "ready",
+          wordCount: content.trim().split(/\s+/).length,
+          charCount: content.length,
+        };
+      });
+      return [...filtered, ...newEntries];
+    });
+  }, [personalStyleCards]);
+
+  // ── Auto-inventory: active framework selections (Framework) ───────────────
+  useEffect(() => {
+    if (!activeFrameworkIds.length) {
+      setInventoryFiles((prev) => prev.filter((f) => f.id !== "frameworks-selection"));
+      return;
+    }
+    const content = `Active Frameworks:\n${activeFrameworkIds.join("\n")}`;
+    const wc = content.trim().split(/\s+/).length;
+    const entry: IngestedFile = {
+      id: "frameworks-selection",
+      categoryId: "frameworks",
+      name: "Active Frameworks",
+      mimeType: "text/plain",
+      size: content.length,
+      content,
+      dataUrl: null,
+      blobUrl: null,
+      status: "ready",
+      wordCount: wc,
+      charCount: content.length,
+    };
+    setInventoryFiles((prev) => {
+      const exists = prev.find((f) => f.id === "frameworks-selection");
+      if (exists) return prev.map((f) => (f.id === "frameworks-selection" ? entry : f));
+      return [...prev, entry];
+    });
+  }, [activeFrameworkIds]);
+
   // ── Persist integration connections + scrape results to localStorage ─────────
   useEffect(() => {
     localStorage.setItem("startbox:connections", JSON.stringify(integrationConnections));
@@ -284,6 +387,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (exists) return prev.map((f) => (f.id === file.id ? file : f));
       return [...prev, file];
     });
+    if (file.status === "ready" || file.status === "info") {
+      setInventoryFiles((prev) =>
+        prev.find((f) => f.id === file.id)
+          ? prev.map((f) => (f.id === file.id ? file : f))
+          : [...prev, file]
+      );
+    }
     setSessionId((sid) => {
       if (sid) {
         fetch(`/api/session/${sid}/documents/${file.id}`, {
