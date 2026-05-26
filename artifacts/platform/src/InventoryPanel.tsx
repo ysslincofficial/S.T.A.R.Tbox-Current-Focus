@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import {
-  ChevronDown, ChevronRight, X, Package, ShoppingBag,
+  ChevronDown, ChevronRight, X, ShoppingBag,
   FileText, Image, Film, Music, File,
 } from "lucide-react";
 import { useWorkspace, type IngestedFile } from "./WorkspaceContext";
@@ -129,15 +129,17 @@ function InventoryItemCard({
 
       {/* Expanded body */}
       {isExpanded && (
-        <div className="border-t border-gray-100 px-3 py-2 bg-gray-50 space-y-1.5">
+        <div className="border-t border-gray-100 px-3 py-2.5 bg-gray-50 space-y-2">
+          {/* Meta row: size / word count */}
           {item.tags && (
-            <p className="text-[10px] text-gray-500">{item.tags}</p>
+            <p className="text-[10px] text-gray-400 font-medium">{item.tags}</p>
           )}
 
-          {item.source === "brainstorm" && item.file && (
+          {/* File-backed items: image / video / audio / text */}
+          {item.file && (
             <>
               {item.file.blobUrl && item.file.mimeType.startsWith("video/") && (
-                <video controls src={item.file.blobUrl} className="w-full rounded bg-black max-h-40 mt-1" />
+                <video controls src={item.file.blobUrl} className="w-full rounded bg-black max-h-48 mt-1" />
               )}
               {item.file.blobUrl && item.file.mimeType.startsWith("audio/") && (
                 <audio controls src={item.file.blobUrl} className="w-full mt-1" />
@@ -146,23 +148,32 @@ function InventoryItemCard({
                 <img
                   src={item.file.dataUrl}
                   alt={item.file.name}
-                  className="w-full rounded object-contain max-h-40 bg-white border border-gray-100 mt-1"
+                  className="w-full rounded object-contain max-h-48 bg-white border border-gray-100 mt-1"
                 />
               )}
               {item.file.content && (
-                <div className="max-h-32 overflow-auto border border-gray-200 rounded bg-white mt-1">
-                  <pre className="p-2 text-[10px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed font-mono">
-                    {item.file.content.slice(0, 600)}{item.file.content.length > 600 ? "…" : ""}
+                <div className="max-h-52 overflow-auto border border-gray-200 rounded bg-white mt-1">
+                  <pre className="p-2.5 text-[10px] text-gray-700 whitespace-pre-wrap break-words leading-relaxed font-mono">
+                    {item.file.content.slice(0, 2000)}{item.file.content.length > 2000 ? "\n\n… content truncated" : ""}
                   </pre>
                 </div>
               )}
               {!item.file.blobUrl && !item.file.dataUrl && !item.file.content && (
-                <p className="text-[10px] text-gray-400 italic">No preview available.</p>
+                <p className="text-[10px] text-gray-400 italic">No preview available for this file type.</p>
               )}
             </>
           )}
 
-          {item.source === "manual" && !item.tags && (
+          {/* Marketplace items */}
+          {item.source === "marketplace" && !item.file && (
+            <div className="border border-gray-200 rounded bg-white px-2.5 py-2 mt-1">
+              <p className="text-[10px] text-gray-700 leading-relaxed">{item.name}</p>
+              {item.tags && <p className="text-[9px] text-gray-400 mt-1">{item.tags}</p>}
+            </div>
+          )}
+
+          {/* Manual items with no content */}
+          {item.source === "manual" && !item.file && !item.tags && (
             <p className="text-[10px] text-gray-400 italic">No additional details.</p>
           )}
         </div>
@@ -238,12 +249,12 @@ export function InventoryContent({ sort }: { sort: SortMode }) {
   }, []);
 
   return (
-    <div className="p-3">
+    <div className={sorted.length === 0 ? "h-full flex flex-col" : "p-3"}>
       {sorted.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-8 text-center">
-          <Package size={24} className="text-gray-200 mb-2" />
-          <p className="text-[11px] text-gray-400 leading-relaxed">
-            No items yet. Send files from Brainstorm to get started.
+        <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
+          <p className="text-sm font-bold text-black mb-1.5">Inventory</p>
+          <p className="text-[11px] text-black leading-relaxed max-w-[220px]">
+            Everything from your workspace — files, notes, insights, and frameworks — collected here as individual cards you can browse and expand.
           </p>
         </div>
       ) : (
