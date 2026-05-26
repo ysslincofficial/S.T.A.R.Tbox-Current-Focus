@@ -31,6 +31,17 @@ export interface DocumentEntry {
 }
 
 
+export interface ScrapeDeepSummary {
+  hasStructuredData: boolean;
+  hasMeta: boolean;
+  hasRobots: boolean;
+  sitemapPageCount: number | null;
+  feedCount: number;
+  subPageCount: number;
+  linkedFileCount: number;
+  inventoryItemsAdded: number;
+}
+
 export interface ScrapeResult {
   connId: string;
   status: "loading" | "done" | "error";
@@ -40,6 +51,7 @@ export interface ScrapeResult {
   charCount: number;
   addedAt: number;
   error?: string;
+  deep?: ScrapeDeepSummary;
 }
 
 export interface IntegrationConnection {
