@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { db, scrapedPages } from "@workspace/db";
+import { randomUUID } from "crypto";
 
 const router = Router();
 
@@ -76,19 +78,16 @@ function extractImages(html: string, base: string): Array<{ url: string; alt?: s
     results.push({ url: resolved, alt });
   };
 
-  // OG image first (highest quality)
   const ogMatch = html.match(
     /<meta[^>]+(?:property=["']og:image["'][^>]+content=["']([^"']+)["']|content=["']([^"']+)["'][^>]+property=["']og:image["'])[^>]*\/?>/i
   );
   if (ogMatch) addUrl(ogMatch[1] ?? ogMatch[2] ?? "", "OG Image");
 
-  // Twitter card image
   const twitterMatch = html.match(
     /<meta[^>]+(?:name=["']twitter:image["'][^>]+content=["']([^"']+)["']|content=["']([^"']+)["'][^>]+name=["']twitter:image["'])[^>]*\/?>/i
   );
   if (twitterMatch) addUrl(twitterMatch[1] ?? twitterMatch[2] ?? "", "Twitter Card");
 
-  // img tags
   const imgTagRe = /<img\b[^>]+>/gi;
   const srcRe = /\bsrc=["']([^"'\s>]+)["']/i;
   const altRe = /\balt=["']([^"']*)["']/i;
@@ -101,7 +100,6 @@ function extractImages(html: string, base: string): Array<{ url: string; alt?: s
     if (srcM?.[1]) {
       addUrl(srcM[1], alt);
     } else {
-      // Try first url in srcset
       const ssM = tag.match(srcsetRe);
       if (ssM?.[1]) {
         const firstSrc = ssM[1].trim().split(/[\s,]+/)[0];
@@ -110,14 +108,12 @@ function extractImages(html: string, base: string): Array<{ url: string; alt?: s
     }
   }
 
-  // picture source srcset
   const sourceRe = /<source\b[^>]+srcset=["']([^"']+)["'][^>]*>/gi;
   for (const m of html.matchAll(sourceRe)) {
     const firstSrc = m[1].trim().split(/[\s,]+/)[0];
     if (firstSrc) addUrl(firstSrc);
   }
 
-  // link rel=image_src
   const relImgM = html.match(/<link[^>]+rel=["']image_src["'][^>]+href=["']([^"']+)["'][^>]*\/?>/i);
   if (relImgM) addUrl(relImgM[1]);
 
@@ -127,23 +123,19 @@ function extractImages(html: string, base: string): Array<{ url: string; alt?: s
 function extractAudio(html: string, base: string): ScrapedMedia[] {
   const seen = new Set<string>();
   const results: ScrapedMedia[] = [];
-
   const audioExts = /\.(mp3|ogg|wav|aac|m4a|flac|opus|webm)(\?|$)/i;
 
-  // <audio src=...>
   for (const m of html.matchAll(/<audio\b[^>]+src=["']([^"']+)["'][^>]*>/gi)) {
     const url = resolveUrl(base, m[1]);
     if (url && !seen.has(url)) { seen.add(url); results.push({ url, mimeType: audioMime(url) }); }
   }
 
-  // <source> inside audio context
   for (const m of html.matchAll(/<source\b[^>]+src=["']([^"']+)["'][^>]*>/gi)) {
     if (!audioExts.test(m[1])) continue;
     const url = resolveUrl(base, m[1]);
     if (url && !seen.has(url)) { seen.add(url); results.push({ url, mimeType: audioMime(url) }); }
   }
 
-  // data-src and href with audio extensions
   for (const m of html.matchAll(/href=["']([^"']+\.(?:mp3|ogg|wav|aac|m4a|flac|opus)(?:\?[^"']*)?)["']/gi)) {
     const url = resolveUrl(base, m[1]);
     if (url && !seen.has(url)) { seen.add(url); results.push({ url, mimeType: audioMime(url) }); }
@@ -155,23 +147,19 @@ function extractAudio(html: string, base: string): ScrapedMedia[] {
 function extractVideos(html: string, base: string): ScrapedMedia[] {
   const seen = new Set<string>();
   const results: ScrapedMedia[] = [];
-
   const videoExts = /\.(mp4|webm|ogg|mov|m4v|mkv|avi)(\?|$)/i;
 
-  // <video src=...>
   for (const m of html.matchAll(/<video\b[^>]+src=["']([^"']+)["'][^>]*>/gi)) {
     const url = resolveUrl(base, m[1]);
     if (url && !seen.has(url)) { seen.add(url); results.push({ url, mimeType: videoMime(url) }); }
   }
 
-  // <source> with video extensions
   for (const m of html.matchAll(/<source\b[^>]+src=["']([^"']+)["'][^>]*>/gi)) {
     if (!videoExts.test(m[1])) continue;
     const url = resolveUrl(base, m[1]);
     if (url && !seen.has(url)) { seen.add(url); results.push({ url, mimeType: videoMime(url) }); }
   }
 
-  // iframes (YouTube, Vimeo, etc.)
   for (const m of html.matchAll(/<iframe\b[^>]+src=["']([^"']+)["'][^>]*>/gi)) {
     const iframeSrc = m[1];
     if (/youtube\.com\/embed|youtu\.be|vimeo\.com\/video|player\.vimeo/i.test(iframeSrc)) {
@@ -184,13 +172,77 @@ function extractVideos(html: string, base: string): ScrapedMedia[] {
     }
   }
 
-  // video hrefs
   for (const m of html.matchAll(/href=["']([^"']+\.(?:mp4|webm|mov|m4v)(?:\?[^"']*)?)["']/gi)) {
     const url = resolveUrl(base, m[1]);
     if (url && !seen.has(url)) { seen.add(url); results.push({ url, mimeType: videoMime(url) }); }
   }
 
   return results.slice(0, 6);
+}
+
+/**
+ * Deep article content extractor.
+ * Tries <article>/<main> first, then falls back to collecting headings,
+ * paragraphs, and list items across the full HTML for richer output.
+ */
+function extractArticleContent(html: string): string {
+  // Strip scripts, styles, nav, header, footer noise first
+  const cleaned = html
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<(nav|header|footer|aside)[^>]*>[\s\S]*?<\/\1>/gi, "");
+
+  // Try to isolate the article/main region
+  const articleMatch = cleaned.match(/<article[^>]*>([\s\S]*?)<\/article>/i);
+  const mainMatch = cleaned.match(/<main[^>]*>([\s\S]*?)<\/main>/i);
+  const region = articleMatch?.[1] ?? mainMatch?.[1] ?? cleaned;
+
+  function innerText(tag: string): string {
+    return tag
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
+      .replace(/&#\d+;/gi, " ").replace(/&[a-z]+;/gi, " ")
+      .replace(/\s+/g, " ").trim();
+  }
+
+  // Headings
+  const headings: string[] = [];
+  for (const m of region.matchAll(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/gi)) {
+    const t = innerText(m[2]);
+    if (t.length > 1) headings.push(t);
+  }
+
+  // Paragraphs (min 30 chars to skip noise)
+  const paragraphs: string[] = [];
+  for (const m of region.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)) {
+    const t = innerText(m[1]);
+    if (t.length >= 30) paragraphs.push(t);
+  }
+
+  // List items (min 15 chars)
+  const listItems: string[] = [];
+  for (const m of region.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/gi)) {
+    const t = innerText(m[1]);
+    if (t.length >= 15) listItems.push(`• ${t}`);
+  }
+
+  const parts: string[] = [];
+  if (headings.length > 0) parts.push("=== Headings ===\n" + headings.join("\n"));
+  if (paragraphs.length > 0) parts.push("=== Content ===\n" + paragraphs.join("\n\n"));
+  if (listItems.length > 0) parts.push("=== Lists ===\n" + listItems.join("\n"));
+
+  if (parts.length > 0) return parts.join("\n\n");
+
+  // Last resort: strip everything
+  return region
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+    .replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 router.post("/scrape", async (req, res) => {
@@ -276,7 +328,7 @@ router.post("/scrape", async (req, res) => {
     audioItems = extractAudio(rawText, targetUrl);
     videoItems = extractVideos(rawText, targetUrl);
 
-    // Download images in parallel (cap at 10, skip SVG for download, keep all for listing)
+    // Download images in parallel (cap at 10, skip SVG for download)
     const downloadCandidates = rawImageUrls
       .filter((img) => !/\.svg(\?|$)/i.test(img.url))
       .slice(0, 10);
@@ -300,28 +352,13 @@ router.post("/scrape", async (req, res) => {
       }
     }
 
-    // Also include SVGs as URL references (no download needed)
+    // Also include SVGs as URL references
     for (const img of rawImageUrls.filter((r) => /\.svg(\?|$)/i.test(r.url)).slice(0, 3)) {
       images.push({ url: img.url, alt: img.alt, mimeType: "image/svg+xml" });
     }
 
-    text = rawText
-      .replace(/<script[\s\S]*?<\/script>/gi, "")
-      .replace(/<style[\s\S]*?<\/style>/gi, "")
-      .replace(/<noscript[\s\S]*?<\/noscript>/gi, "")
-      .replace(/<!--[\s\S]*?-->/g, "")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&nbsp;/gi, " ")
-      .replace(/&amp;/gi, "&")
-      .replace(/&lt;/gi, "<")
-      .replace(/&gt;/gi, ">")
-      .replace(/&quot;/gi, '"')
-      .replace(/&#39;/gi, "'")
-      .replace(/&#\d+;/gi, " ")
-      .replace(/&[a-z]+;/gi, " ")
-      .replace(/[ \t]+/g, " ")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
+    // Deep article extraction (structured headings + paragraphs + lists)
+    text = extractArticleContent(rawText);
   }
 
   if (text.length > 200000) {
@@ -330,6 +367,40 @@ router.post("/scrape", async (req, res) => {
 
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
   const charCount = text.length;
+
+  // Persist scrape results to SQLite (non-blocking — don't fail the response on DB error)
+  try {
+    await db
+      .insert(scrapedPages)
+      .values({
+        id: randomUUID(),
+        url: targetUrl,
+        title,
+        fullText: text,
+        wordCount,
+        charCount,
+        contentType: contentType || null,
+        images: JSON.stringify(images.map(({ dataUrl: _d, ...rest }) => rest)),
+        audio: JSON.stringify(audioItems),
+        videos: JSON.stringify(videoItems),
+      })
+      .onConflictDoUpdate({
+        target: scrapedPages.url,
+        set: {
+          title,
+          fullText: text,
+          wordCount,
+          charCount,
+          contentType: contentType || null,
+          images: JSON.stringify(images.map(({ dataUrl: _d, ...rest }) => rest)),
+          audio: JSON.stringify(audioItems),
+          videos: JSON.stringify(videoItems),
+          scrapedAt: new Date().toISOString(),
+        },
+      });
+  } catch (dbErr) {
+    console.error("[scrape] DB save failed:", dbErr);
+  }
 
   return res.json({
     text, title, wordCount, charCount, contentType, targetUrl,

@@ -1,11 +1,12 @@
-import { pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
 import { sessions } from "./sessions";
 
-export const sessionNotes = pgTable("session_notes", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  sessionId: uuid("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+export const sessionNotes = sqliteTable("session_notes", {
+  id: text("id").primaryKey(),
+  sessionId: text("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
   content: text("content").notNull().default(""),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
 });
 
 export type SessionNote = typeof sessionNotes.$inferSelect;

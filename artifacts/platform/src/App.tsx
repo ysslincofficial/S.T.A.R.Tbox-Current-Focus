@@ -12,7 +12,7 @@ import { EcosystemAccordionCard, ECOSYSTEM_CARDS } from "./EcosystemPanel";
 import { RecommendationsAccordionCard, RECOMMENDATION_OPTIONS } from "./RecommendationsPanel";
 import { DesignPanelContainer, DESIGN_OPTIONS } from "./DesignPanel";
 import { MarketplaceAccordionCard, MARKETPLACE_OPTIONS } from "./MarketplacePanel";
-import { InventoryAccordionCard, INVENTORY_OPTIONS } from "./InventoryPanel";
+import { InventoryAccordionCard, INVENTORY_OPTIONS, type SortMode } from "./InventoryPanel";
 import { IdentityAccordionCard, IDENTITY_OPTIONS } from "./IdentityPanel";
 import { GenerateCard } from "./SynthesizePanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
@@ -144,6 +144,7 @@ interface PanelState {
   checkedItems: string[];
   autoIntegrate: boolean;
   expandedCards: string[];
+  inventorySort?: SortMode;
 }
 
 // ── Options Popover ────────────────────────────────────────────────────────────
@@ -205,6 +206,51 @@ function OptionsPopover({
   );
 }
 
+// ── Inventory Sort Popover ─────────────────────────────────────────────────────
+
+function InventorySortPopover({
+  sort, onSort, onClose,
+}: {
+  sort: SortMode;
+  onSort: (s: SortMode) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [onClose]);
+
+  const opts: { id: SortMode; label: string }[] = [
+    { id: "alpha", label: "A-Z" },
+    { id: "date",  label: "Date" },
+    { id: "type",  label: "File Type" },
+  ];
+
+  return (
+    <div ref={ref} className="absolute left-0 top-full mt-1 z-50 w-40 bg-white border border-gray-200 rounded-lg shadow-lg py-2">
+      <p className="px-3 pb-1.5 text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Sort by</p>
+      <div className="px-2 space-y-0.5">
+        {opts.map((o) => (
+          <button
+            key={o.id}
+            onClick={() => { onSort(o.id); onClose(); }}
+            className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-xs font-medium transition-colors ${
+              sort === o.id ? "bg-[#f0f8e8] text-[#4a8a10]" : "text-gray-700 hover:bg-gray-50"
+            }`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${sort === o.id ? "bg-[#8dc63f]" : "bg-transparent"}`} />
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ── Accordion Card ─────────────────────────────────────────────────────────────
 
 function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove, autoFill = false, autoIntegrate = false }: {
@@ -252,7 +298,7 @@ function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove,
 
 function ToolWindow({
   panel, tool, onClose, onToggleOptions,
-  onCheckItem, onToggleCard, onRemoveCard,
+  onCheckItem, onToggleCard, onRemoveCard, onSetInventorySort,
 }: {
   panel: PanelState;
   tool: (typeof TOOLS)[0];
@@ -261,10 +307,10 @@ function ToolWindow({
   onCheckItem: (id: string) => void;
   onToggleCard: (id: string) => void;
   onRemoveCard: (id: string) => void;
+  onSetInventorySort: (s: SortMode) => void;
 }) {
   const { activeFrameworkIds, toggleFrameworkFilter } = useWorkspace();
   const Icon = tool.icon;
-  const activeOptions = tool.options.filter((o) => panel.checkedItems.includes(o.id));
   const isFramework = "customCard" in tool && tool.customCard === "framework";
   const isBrainstorm = "customCard" in tool && tool.customCard === "brainstorm";
   const isIntegrations = "customCard" in tool && tool.customCard === "integrations";
@@ -275,6 +321,9 @@ function ToolWindow({
   const isMarketplace = "customCard" in tool && tool.customCard === "marketplace";
   const isInventory   = "customCard" in tool && tool.customCard === "inventory";
   const isSynthesize = tool.name === "Synthesize";
+  const activeOptions = isInventory
+    ? tool.options
+    : tool.options.filter((o) => panel.checkedItems.includes(o.id));
 
   return (
     <div className="flex flex-col h-full">
@@ -302,12 +351,20 @@ function ToolWindow({
             <ChevronDown size={10} className={`transition-transform ${panel.optionsOpen ? "rotate-180" : ""}`} />
           </button>
           {panel.optionsOpen && (
-            <OptionsPopover
-              tool={tool}
-              panel={panel}
-              onCheckItem={onCheckItem}
-              onClose={onToggleOptions}
-            />
+            isInventory ? (
+              <InventorySortPopover
+                sort={panel.inventorySort ?? "alpha"}
+                onSort={onSetInventorySort}
+                onClose={onToggleOptions}
+              />
+            ) : (
+              <OptionsPopover
+                tool={tool}
+                panel={panel}
+                onCheckItem={onCheckItem}
+                onClose={onToggleOptions}
+              />
+            )
           )}
         </div>
       </div>
@@ -427,6 +484,7 @@ function ToolWindow({
                       onToggle={() => onToggleCard(opt.id)}
                       onRemove={() => onRemoveCard(opt.id)}
                       autoIntegrate={panel.autoIntegrate}
+                      sortOverride={panel.inventorySort ?? "alpha"}
                     />
                   );
                 }
@@ -701,6 +759,9 @@ function AppInner() {
                         checkedItems: p.checkedItems.filter((i) => i !== id),
                         expandedCards: p.expandedCards.filter((i) => i !== id),
                       }))
+                    }
+                    onSetInventorySort={(s) =>
+                      updatePanel(panel.toolName, (p) => ({ ...p, inventorySort: s }))
                     }
                   />
                 </div>

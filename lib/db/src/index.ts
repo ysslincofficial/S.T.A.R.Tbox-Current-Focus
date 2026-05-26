@@ -1,16 +1,14 @@
-import { drizzle } from "drizzle-orm/node-postgres";
-import pg from "pg";
+import { drizzle } from "drizzle-orm/libsql";
+import { createClient } from "@libsql/client";
+import { mkdirSync } from "fs";
+import path from "path";
 import * as schema from "./schema";
 
-const { Pool } = pg;
+const dbPath = process.env.SQLITE_DB_PATH ?? path.resolve(process.cwd(), "../../data/startbox.db");
 
-if (!process.env.DATABASE_URL) {
-  throw new Error(
-    "DATABASE_URL must be set. Did you forget to provision a database?",
-  );
-}
+mkdirSync(path.dirname(dbPath), { recursive: true });
 
-export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-export const db = drizzle(pool, { schema });
+const client = createClient({ url: `file:${dbPath}` });
 
+export const db = drizzle(client, { schema });
 export * from "./schema";

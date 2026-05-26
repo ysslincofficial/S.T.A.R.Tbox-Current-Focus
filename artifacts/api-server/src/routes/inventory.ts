@@ -5,6 +5,14 @@ import { DEFAULT_PROJECT_ID } from "../lib/seed";
 
 const router = Router();
 
+function parseRow(row: typeof inventoryItems.$inferSelect) {
+  return {
+    ...row,
+    content: (() => { try { return JSON.parse(row.content); } catch { return {}; } })(),
+    tags: (() => { try { return JSON.parse(row.tags); } catch { return []; } })(),
+  };
+}
+
 // ── GET /api/inventory ─────────────────────────────────────────────────────
 router.get("/inventory", async (_req, res) => {
   const rows = await db
@@ -13,7 +21,7 @@ router.get("/inventory", async (_req, res) => {
     .where(eq(inventoryItems.projectId, DEFAULT_PROJECT_ID))
     .orderBy(desc(inventoryItems.createdAt));
 
-  res.json(rows);
+  res.json(rows.map(parseRow));
 });
 
 // ── PUT /api/inventory/:id ─────────────────────────────────────────────────
@@ -28,6 +36,9 @@ router.put("/inventory/:id", async (req, res) => {
     sessionId?: string;
   };
 
+  const contentStr = JSON.stringify(content ?? {});
+  const tagsStr = JSON.stringify(tags ?? []);
+
   const [row] = await db
     .insert(inventoryItems)
     .values({
@@ -37,16 +48,16 @@ router.put("/inventory/:id", async (req, res) => {
       type,
       frameworkId: frameworkId ?? null,
       title,
-      content,
-      tags: tags ?? [],
+      content: contentStr,
+      tags: tagsStr,
     })
     .onConflictDoUpdate({
       target: inventoryItems.id,
-      set: { type, frameworkId: frameworkId ?? null, title, content, tags: tags ?? [] },
+      set: { type, frameworkId: frameworkId ?? null, title, content: contentStr, tags: tagsStr },
     })
     .returning();
 
-  res.json(row);
+  res.json(parseRow(row));
 });
 
 // ── DELETE /api/inventory/:id ──────────────────────────────────────────────

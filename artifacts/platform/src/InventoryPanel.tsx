@@ -19,7 +19,7 @@ export const INVENTORY_OPTIONS: InventoryOption[] = [
 ];
 
 type ItemType = "document" | "image" | "video" | "audio" | "product" | "file" | "note" | "link" | "other";
-type SortMode = "alpha" | "date" | "type";
+export type SortMode = "alpha" | "date" | "type";
 
 const ITEM_TYPES: { id: ItemType; label: string; icon: string }[] = [
   { id: "document", label: "Document", icon: "📄" },
@@ -144,15 +144,15 @@ function AddItemForm({ onAdd }: { onAdd: (item: Omit<InventoryItem, "id" | "adde
 }
 
 function AllItemsCard({
-  isExpanded, onToggle, onRemove, autoIntegrate,
+  isExpanded, onToggle, onRemove, autoIntegrate, sortOverride,
 }: {
-  isExpanded: boolean; onToggle: () => void; onRemove: () => void; autoIntegrate: boolean;
+  isExpanded: boolean; onToggle: () => void; onRemove: () => void; autoIntegrate: boolean; sortOverride?: SortMode;
 }) {
   const { setIntegrationText, inventorySortMode } = useWorkspace();
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [localSort, setLocalSort] = useState<SortMode>("alpha");
 
-  const effectiveSort: SortMode = autoIntegrate && inventorySortMode ? inventorySortMode : localSort;
+  const effectiveSort: SortMode = sortOverride ?? (autoIntegrate && inventorySortMode ? inventorySortMode : localSort);
 
   const syncToWorkspace = useCallback((list: InventoryItem[]) => {
     if (!list.length) { setIntegrationText("inventory-all", ""); return; }
@@ -196,13 +196,13 @@ function AllItemsCard({
 
       {isExpanded && (
         <div className="border-t border-gray-100 px-3 pb-3 pt-2">
-          {autoIntegrate && inventorySortMode ? (
+          {!sortOverride && (autoIntegrate && inventorySortMode ? (
             <div className="flex items-center gap-1.5 mb-3 px-2 py-1.5 rounded-md bg-[#f0f8e8] border border-[#c8e89a]">
               <span className="text-[9px] font-semibold text-[#4a8a10] uppercase tracking-wider">Auto-sorted by {sortLabel[inventorySortMode]}</span>
             </div>
           ) : (
             <SortBar active={localSort} onChange={setLocalSort} />
-          )}
+          ))}
           {items.length === 0 ? (
             <p className="text-[11px] text-gray-400 italic text-center py-2">No items yet.</p>
           ) : (
@@ -237,9 +237,9 @@ function fileTypeIcon(mimeType: string): React.ReactNode {
 }
 
 function BrainstormFilesCard({
-  isExpanded, onToggle, onRemove,
+  isExpanded, onToggle, onRemove, sortOverride,
 }: {
-  isExpanded: boolean; onToggle: () => void; onRemove: () => void;
+  isExpanded: boolean; onToggle: () => void; onRemove: () => void; sortOverride?: SortMode;
 }) {
   const { inventoryFiles, removeFromInventory, setIntegrationText } = useWorkspace();
   const [sort, setSort] = useState<SortMode>("date");
@@ -264,7 +264,7 @@ function BrainstormFilesCard({
     tags: [formatSize(f.size), f.wordCount > 0 ? `${f.wordCount.toLocaleString()} words` : ""].filter(Boolean).join(" · "),
   }));
 
-  const sorted = sortItems(asInventoryItems, sort);
+  const sorted = sortItems(asInventoryItems, sortOverride ?? sort);
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
@@ -293,7 +293,7 @@ function BrainstormFilesCard({
             </div>
           ) : (
             <>
-              <SortBar active={sort} onChange={setSort} />
+              {!sortOverride && <SortBar active={sort} onChange={setSort} />}
               <div className="space-y-0">
                 {sorted.map((item) => {
                   const file = inventoryFiles.find((f) => f.id === item.id)!;
@@ -373,9 +373,9 @@ function BrainstormFilesCard({
 }
 
 function MarketplaceItemsCard({
-  isExpanded, onToggle, onRemove,
+  isExpanded, onToggle, onRemove, sortOverride,
 }: {
-  isExpanded: boolean; onToggle: () => void; onRemove: () => void;
+  isExpanded: boolean; onToggle: () => void; onRemove: () => void; sortOverride?: SortMode;
 }) {
   const { integrationTexts } = useWorkspace();
   const [sort, setSort] = useState<SortMode>("alpha");
@@ -400,7 +400,7 @@ function MarketplaceItemsCard({
     setItems(parsed);
   }, [marketplaceText, hasItems]);
 
-  const sorted = sortItems(items, sort);
+  const sorted = sortItems(items, sortOverride ?? sort);
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
@@ -424,7 +424,7 @@ function MarketplaceItemsCard({
             </p>
           ) : (
             <>
-              <SortBar active={sort} onChange={setSort} />
+              {!sortOverride && <SortBar active={sort} onChange={setSort} />}
               {sorted.map((item) => (
                 <ItemRow key={item.id} item={item} onRemove={() => {}} />
               ))}
@@ -498,22 +498,23 @@ export function useInventoryOrgSuggest(autoIntegrate: boolean) {
 }
 
 export function InventoryAccordionCard({
-  option, isExpanded, onToggle, onRemove, autoIntegrate,
+  option, isExpanded, onToggle, onRemove, autoIntegrate, sortOverride,
 }: {
   option: InventoryOption;
   isExpanded: boolean;
   onToggle: () => void;
   onRemove: () => void;
   autoIntegrate: boolean;
+  sortOverride?: SortMode;
 }) {
   if (option.id === "all-items") {
-    return <AllItemsCard isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove} autoIntegrate={autoIntegrate} />;
+    return <AllItemsCard isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove} autoIntegrate={autoIntegrate} sortOverride={sortOverride} />;
   }
   if (option.id === "brainstorm-files") {
-    return <BrainstormFilesCard isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove} />;
+    return <BrainstormFilesCard isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove} sortOverride={sortOverride} />;
   }
   if (option.id === "marketplace-items") {
-    return <MarketplaceItemsCard isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove} />;
+    return <MarketplaceItemsCard isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove} sortOverride={sortOverride} />;
   }
   return null;
 }

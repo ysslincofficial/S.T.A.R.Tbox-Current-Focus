@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db, sessions, documents, sessionNotes } from "@workspace/db";
 import { eq, and, desc } from "drizzle-orm";
+import { randomUUID } from "crypto";
 import { DEFAULT_PROJECT_ID } from "../lib/seed";
 
 const router = Router();
@@ -29,6 +30,7 @@ router.get("/session/current", async (_req, res) => {
   const [created] = await db
     .insert(sessions)
     .values({
+      id: randomUUID(),
       projectId: DEFAULT_PROJECT_ID,
       name: `Session — ${label}`,
       type: "analysis",
@@ -50,6 +52,7 @@ router.post("/session/new", async (_req, res) => {
   const [created] = await db
     .insert(sessions)
     .values({
+      id: randomUUID(),
       projectId: DEFAULT_PROJECT_ID,
       name: `Session — ${label}`,
       type: "analysis",
@@ -135,10 +138,10 @@ router.put("/session/:id/notes", async (req, res) => {
   if (existing.length > 0) {
     await db
       .update(sessionNotes)
-      .set({ content, updatedAt: new Date() })
+      .set({ content, updatedAt: new Date().toISOString() })
       .where(eq(sessionNotes.id, existing[0].id));
   } else {
-    await db.insert(sessionNotes).values({ sessionId, content });
+    await db.insert(sessionNotes).values({ id: randomUUID(), sessionId, content });
   }
 
   res.json({ ok: true });

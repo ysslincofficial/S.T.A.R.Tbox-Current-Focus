@@ -1,17 +1,18 @@
-import { boolean, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
 import { sessions } from "./sessions";
 
-export const documents = pgTable("documents", {
+export const documents = sqliteTable("documents", {
   id: text("id").primaryKey(),
-  sessionId: uuid("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+  sessionId: text("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   mimeType: text("mime_type").notNull(),
   size: integer("size").notNull().default(0),
   wordCount: integer("word_count").notNull().default(0),
   charCount: integer("char_count").notNull().default(0),
   content: text("content"),
-  isText: boolean("is_text").notNull().default(false),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  isText: integer("is_text", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 });
 
 export type Document = typeof documents.$inferSelect;
