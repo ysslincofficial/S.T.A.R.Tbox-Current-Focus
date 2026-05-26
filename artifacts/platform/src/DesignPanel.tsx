@@ -14,40 +14,111 @@ export const DESIGN_OPTIONS: DesignOption[] = [
   {
     id: "images",
     label: "Images",
-    description: "Photography direction, illustration style, image treatment, and visual subject matter for your project.",
+    description: "Photography direction, illustration style, image treatment, and visual subject matter.",
     cardType: "images",
   },
   {
     id: "fonts",
     label: "Fonts",
-    description: "Typeface pairings, typographic scale, weights, and spacing tailored to your content and audience.",
+    description: "Typeface pairings, typographic scale, weights, and spacing for your project.",
     cardType: "fonts",
   },
   {
     id: "layouts",
     label: "Layouts",
-    description: "Grid system, spacing rhythm, visual hierarchy, and layout patterns for your digital product.",
+    description: "Grid system, spacing rhythm, visual hierarchy, and layout patterns.",
     cardType: "layouts",
   },
   {
     id: "styles",
     label: "Styles",
-    description: "Colour palette, border radius, shadows, icon style, and your overall visual design system.",
+    description: "Colour palette, border radius, shadows, icon style, and overall visual system.",
     cardType: "styles",
   },
 ];
 
+// ── Build rich cross-panel context ────────────────────────────────────────────
+
+function buildDesignContext(params: {
+  fullText: string;
+  notes: string;
+  activeFrameworkIds: string[];
+  insightCards: { lens: string; finding: string; action: string }[];
+  ecosystemScores: Record<string, number>;
+  integrationTexts: Record<string, string>;
+  location: { display?: string } | null;
+  topPriorityLens: string | null;
+}): string {
+  const parts: string[] = [];
+
+  if (params.fullText.trim()) {
+    parts.push(`=== WORKSPACE CONTENT ===\n${params.fullText.slice(0, 4000)}`);
+  }
+
+  if (params.notes.trim()) {
+    parts.push(`=== USER NOTES ===\n${params.notes.slice(0, 1000)}`);
+  }
+
+  if (params.activeFrameworkIds.length) {
+    const label = params.topPriorityLens
+      ? `Primary lens: ${params.topPriorityLens}. All active: ${params.activeFrameworkIds.join(", ")}`
+      : params.activeFrameworkIds.join(", ");
+    parts.push(`=== ACTIVE CULTURAL FRAMEWORKS ===\n${label}`);
+  }
+
+  if (params.insightCards.length) {
+    const summary = params.insightCards
+      .slice(0, 6)
+      .map((c) => `[${c.lens}] ${c.finding} → ${c.action}`)
+      .join("\n");
+    parts.push(`=== SYNTHESIS INSIGHTS (from Recommendations panel) ===\n${summary}`);
+  }
+
+  const scoreEntries = Object.entries(params.ecosystemScores).filter(([, v]) => v > 0);
+  if (scoreEntries.length) {
+    const scoreLines = scoreEntries.map(([k, v]) => `${k}: ${v}/4`).join(", ");
+    parts.push(`=== ECOSYSTEM SCORES ===\n${scoreLines}`);
+  }
+
+  const integrationEntries = Object.entries(params.integrationTexts)
+    .filter(([, v]) => v?.trim())
+    .slice(0, 3);
+  if (integrationEntries.length) {
+    const integrationSummary = integrationEntries
+      .map(([k, v]) => `[${k}]: ${v.slice(0, 400)}`)
+      .join("\n");
+    parts.push(`=== INTELLIGENCE FROM OTHER PANELS ===\n${integrationSummary}`);
+  }
+
+  if (params.location?.display) {
+    parts.push(`=== LOCATION ===\n${params.location.display}`);
+  }
+
+  return parts.join("\n\n");
+}
+
 // ── AI design hook ─────────────────────────────────────────────────────────────
 
 function useAIDesign(cardType: string) {
-  const { fullText, activeFrameworkIds } = useWorkspace();
+  const {
+    fullText,
+    notes,
+    activeFrameworkIds,
+    insightCards,
+    ecosystemScores,
+    integrationTexts,
+    location,
+    topPriorityLens,
+  } = useWorkspace();
+
   const [cards, setCards] = useState<PersonalStyleCard[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const generate = useCallback(async () => {
-    if (!fullText.trim()) return;
+    if (!fullText.trim() && !insightCards.length) return;
+
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
@@ -56,16 +127,23 @@ function useAIDesign(cardType: string) {
     setError(null);
     setCards([]);
 
+    const context = buildDesignContext({
+      fullText,
+      notes,
+      activeFrameworkIds,
+      insightCards,
+      ecosystemScores,
+      integrationTexts,
+      location,
+      topPriorityLens,
+    });
+
     try {
       const res = await fetch("/api/design", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: ctrl.signal,
-        body: JSON.stringify({
-          content: fullText,
-          frameworks: activeFrameworkIds,
-          cardType,
-        }),
+        body: JSON.stringify({ context, cardType }),
       });
 
       if (!res.ok || !res.body) {
@@ -88,19 +166,9 @@ function useAIDesign(cardType: string) {
           if (!line.startsWith("data: ")) continue;
           try {
             const payload = JSON.parse(line.slice(6));
-            if (payload.error) {
-              setError(payload.error);
-              setLoading(false);
-              return;
-            }
-            if (payload.done && payload.cards) {
-              setCards(payload.cards);
-              setLoading(false);
-              return;
-            }
-          } catch {
-            // partial chunk — ignore
-          }
+            if (payload.error) { setError(payload.error); setLoading(false); return; }
+            if (payload.done && payload.cards) { setCards(payload.cards); setLoading(false); return; }
+          } catch { /* partial chunk */ }
         }
       }
     } catch (err) {
@@ -110,7 +178,7 @@ function useAIDesign(cardType: string) {
     } finally {
       setLoading(false);
     }
-  }, [cardType, fullText, activeFrameworkIds]);
+  }, [cardType, fullText, notes, activeFrameworkIds, insightCards, ecosystemScores, integrationTexts, location, topPriorityLens]);
 
   return { generate, loading, error, cards };
 }
@@ -141,7 +209,7 @@ function RecommendationCard({ card }: { card: PersonalStyleCard }) {
           </div>
           {card.signals?.length > 0 && (
             <div>
-              <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Signals from your content</p>
+              <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Informed by</p>
               <ul className="space-y-0.5">
                 {card.signals.map((signal, i) => (
                   <li key={i} className="flex items-start gap-1.5">
@@ -173,20 +241,27 @@ function DesignAccordionCard({
   onRemove: () => void;
   autoIntegrate: boolean;
 }) {
-  const { fullText, activeFrameworkIds } = useWorkspace();
+  const { fullText, activeFrameworkIds, insightCards, ecosystemScores } = useWorkspace();
   const { generate, loading, error, cards } = useAIDesign(option.cardType);
-  const hasContent = !!fullText.trim();
+  const hasContent = !!fullText.trim() || insightCards.length > 0;
   const hasCards = cards.length > 0;
   const prevDepsRef = useRef("");
 
-  // Auto-integrate: re-generate when content or frameworks change
+  // Build a dep key from all cross-panel signals
+  const depKey = [
+    fullText.slice(0, 200),
+    activeFrameworkIds.join(","),
+    insightCards.length,
+    Object.values(ecosystemScores).join(","),
+  ].join("|");
+
+  // Auto-generate when expanded and any content is present
   useEffect(() => {
-    if (!autoIntegrate || !fullText.trim()) return;
-    const deps = `${fullText.slice(0, 200)}|${activeFrameworkIds.join(",")}`;
-    if (deps === prevDepsRef.current) return;
-    prevDepsRef.current = deps;
+    if (!isExpanded || !hasContent) return;
+    if (depKey === prevDepsRef.current) return;
+    prevDepsRef.current = depKey;
     generate();
-  }, [autoIntegrate, fullText, activeFrameworkIds.join(",")]);
+  }, [isExpanded, hasContent, depKey]);
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
@@ -196,9 +271,7 @@ function DesignAccordionCard({
             ? <ChevronDown size={13} className="text-gray-400 shrink-0" />
             : <ChevronRight size={13} className="text-gray-400 shrink-0" />}
           <span className="text-xs font-semibold text-gray-800">{option.label}</span>
-          {loading && (
-            <Loader2 size={10} className="ml-1.5 text-gray-400 animate-spin shrink-0" />
-          )}
+          {loading && <Loader2 size={10} className="ml-1.5 text-gray-400 animate-spin shrink-0" />}
           {!loading && hasCards && (
             <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-[#8dc63f] text-black rounded-full leading-none">
               {cards.length}
@@ -214,7 +287,7 @@ function DesignAccordionCard({
           <button
             onClick={(e) => { e.stopPropagation(); generate(); }}
             className="mr-1 text-gray-300 hover:text-[#8dc63f] transition-colors shrink-0"
-            title="Regenerate"
+            title="Refresh"
           >
             <RefreshCw size={11} />
           </button>
@@ -227,38 +300,18 @@ function DesignAccordionCard({
       {isExpanded && (
         <div className="border-t border-gray-100 px-3 pb-3 pt-2">
           {!hasContent && (
-            <p className="text-[11px] text-gray-400 italic mb-3 leading-relaxed">{option.description}</p>
-          )}
-
-          {hasContent && !hasCards && !loading && !error && (
-            <div className="flex flex-col items-center py-4 gap-2">
-              <p className="text-[11px] text-gray-400 text-center leading-relaxed">{option.description}</p>
-              <button
-                onClick={generate}
-                className="mt-1 px-3 py-1.5 text-[11px] font-semibold bg-[#8dc63f] hover:bg-[#7ab535] text-black rounded-md transition-colors"
-              >
-                Generate
-              </button>
-            </div>
+            <p className="text-[11px] text-gray-400 italic leading-relaxed">{option.description}</p>
           )}
 
           {loading && (
             <div className="flex items-center justify-center py-6 gap-2 text-gray-400">
               <Loader2 size={14} className="animate-spin" />
-              <span className="text-[11px]">Generating recommendations…</span>
+              <span className="text-[11px]">Analysing your workspace…</span>
             </div>
           )}
 
           {error && !loading && (
-            <div className="py-3 space-y-2">
-              <p className="text-[11px] text-red-400 leading-relaxed">{error}</p>
-              <button
-                onClick={generate}
-                className="px-3 py-1.5 text-[11px] font-semibold bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-md transition-colors"
-              >
-                Retry
-              </button>
-            </div>
+            <p className="text-[11px] text-red-400 leading-relaxed py-2">{error}</p>
           )}
 
           {hasCards && !loading && (
