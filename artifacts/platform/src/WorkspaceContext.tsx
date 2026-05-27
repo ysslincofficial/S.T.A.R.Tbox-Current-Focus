@@ -376,73 +376,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("startbox:scrapes", JSON.stringify(toStore));
   }, [scrapeResults]);
 
-  // ── Auto-analyze new hyperlinks (cost/minimal API call version) ──────────────
-  // Tracks which (url, brainstormText) have been analyzed to avoid redundant API calls.
-  const analyzedLinksRef = useRef(new Set<string>());
-
-  useEffect(() => {
-    // Only consider hyperlinks with completed scrape
-    const urlConns = integrationConnections.filter((c) => c.type === "hyperlink" && c.url);
-    urlConns.forEach((conn) => {
-      if (!scrapeResults[conn.id] || scrapeResults[conn.id].status !== "done") return;
-      // Generate a stable brief hash (snapshot) for the input context (use start of brainstormText)
-      const textSnapshot = brainstormText.slice(0, 200);
-      const pairKey = `${conn.url}|${textSnapshot}`;
-      if (analyzedLinksRef.current.has(pairKey)) return;
-      analyzedLinksRef.current.add(pairKey);
-
-      // Only fire if the brainstormText is not empty
-      if (!brainstormText.trim()) return;
-
-      // Build search terms as in RecommendationsPanel (replicate or import buildSearchTerms if needed)
-      const buildSearchTerms = (text) => {
-        // Simple keyword extraction (could be improved with real NLP)
-        const stopWords = new Set(["the","of","and","a","to","in","is","it","for","on","with","as","by","at","an","be","this"]);
-        return (
-          text
-            .replace(/[^\w\s]/g, "")
-            .split(/\s+/)
-            .map((w) => w.toLowerCase())
-            .filter((w) => w && !stopWords.has(w))
-            .slice(0, 8)
-        );
-      };
-      const terms = buildSearchTerms(brainstormText);
-
-      // Trigger related resource search recommendation pipeline for this connection
-      fetch("/api/search-resources", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: conn.url, terms }),
-      })
-        .then((r) => r.json())
-        .then((data) => {
-          // Here you can: (A) Add results to inventory, (B) Update recommendations, etc.
-          // This example assumes addToInventory is available and data.items are like ResourceItem[]
-          if (data?.items && Array.isArray(data.items)) {
-            data.items.slice(0, 6).forEach((item) => {
-              const content = [item.title, item.creator, item.description, item.url].filter(Boolean).join("\n");
-              addToInventory({
-                id: `matched-resource-${item.id}`,
-                categoryId: "matched",
-                name: item.title,
-                mimeType: "text/plain",
-                size: content.length,
-                content,
-                dataUrl: null,
-                blobUrl: null,
-                status: "ready",
-                wordCount: content.split(/\s+/).length,
-                charCount: content.length,
-              });
-            });
-          }
-          // (Optional): Trigger notification, UI badge, or auto-scroll as needed.
-        })
-        .catch(() => { /* optional: log/report error */ });
-    });
-  }, [integrationConnections, scrapeResults, brainstormText, addToInventory]);
-
   // ── Submit gate ──────────────────────────────────────────────────────────────
   const [submitCount, setSubmitCount] = useState(0);
   const triggerSubmit = useCallback(() => setSubmitCount((c) => c + 1), []);
@@ -664,6 +597,54 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const fullText = [brainstormText, integrationParts, connectionsPart, locationPart].filter(Boolean).join("\n\n");
   const wc = (t: string) => t.trim() ? t.trim().split(/\s+/).length : 0;
+
+  // ── Auto-analyze new hyperlinks (cost/minimal API call version) ──────────────
+  // Tracks which (url, brainstormText) have been analyzed to avoid redundant API calls.
+  const analyzedLinksRef = useRef(new Set<string>());
+
+  useEffect(() => {
+    const urlConns = integrationConnections.filter((c) => c.type === "hyperlink" && c.url);
+    urlConns.forEach((conn) => {
+      if (!scrapeResults[conn.id] || scrapeResults[conn.id].status !== "done") return;
+      const textSnapshot = brainstormText.slice(0, 200);
+      const pairKey = `${conn.url}|${textSnapshot}`;
+      if (analyzedLinksRef.current.has(pairKey)) return;
+      analyzedLinksRef.current.add(pairKey);
+      if (!brainstormText.trim()) return;
+      const buildSearchTerms = (text: string) => {
+        const stopWords = new Set(["the","of","and","a","to","in","is","it","for","on","with","as","by","at","an","be","this"]);
+        return text.replace(/[^\w\s]/g, "").split(/\s+/).map((w) => w.toLowerCase()).filter((w) => w && !stopWords.has(w)).slice(0, 8);
+      };
+      const terms = buildSearchTerms(brainstormText);
+      fetch("/api/search-resources", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: conn.url, terms }),
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          if (data?.items && Array.isArray(data.items)) {
+            data.items.slice(0, 6).forEach((item: { id: string; title: string; creator?: string; description?: string; url?: string }) => {
+              const content = [item.title, item.creator, item.description, item.url].filter(Boolean).join("\n");
+              addToInventory({
+                id: `matched-resource-${item.id}`,
+                categoryId: "matched",
+                name: item.title,
+                mimeType: "text/plain",
+                size: content.length,
+                content,
+                dataUrl: null,
+                blobUrl: null,
+                status: "ready",
+                wordCount: content.split(/\s+/).length,
+                charCount: content.length,
+              });
+            });
+          }
+        })
+        .catch(() => {});
+    });
+  }, [integrationConnections, scrapeResults, brainstormText, addToInventory]);
 
   return (
     <WorkspaceContext.Provider value={{
