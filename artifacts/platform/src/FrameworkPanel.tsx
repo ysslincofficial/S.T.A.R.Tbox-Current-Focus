@@ -6,7 +6,7 @@ import { useWorkspace } from "./WorkspaceContext";
 // Maps each framework id to terms that, when found in the user's content,
 // indicate relevance. Falls back to the label itself if no entry exists.
 
-const FRAMEWORK_KEYWORDS: Record<string, string[]> = {
+export const FRAMEWORK_KEYWORDS: Record<string, string[]> = {
   ubuntu: ["ubuntu", "i am because we are", "communal", "collective ubuntu", "relational ubuntu"],
   maat: ["maat", "ancient egypt", "cosmic order", "pharaoh", "hieroglyph"],
   kemetic: ["kemetic", "kemet", "kmt"],
