@@ -255,160 +255,259 @@ function deriveActions(keywords: Array<{ word: string; count: number }>): string
   return actions;
 }
 
-// Candidate type — built from both integrationTexts and inventoryFiles
-interface MatchCandidate {
+// ── Resource item type (mirrors backend) ───────────────────────────────────────
+interface ResourceItem {
   id: string;
-  name: string;
-  content: string;
-  wordCount: number;
-  charCount: number;
+  title: string;
+  url: string;
+  type: "book" | "audio" | "video" | "image" | "article" | "resource";
+  description: string;
+  creator?: string;
+  thumbnail?: string;
+}
+
+interface ConnSearchState {
+  connId: string;
+  label: string;
+  siteType: string;
+  status: "idle" | "loading" | "done" | "error" | "unsupported";
+  items: ResourceItem[];
+  query: string;
+}
+
+const TYPE_STYLE: Record<string, { label: string; color: string }> = {
+  book:     { label: "Book",     color: "#6366f1" },
+  audio:    { label: "Audio",    color: "#f59e0b" },
+  video:    { label: "Video",    color: "#ef4444" },
+  image:    { label: "Image",    color: "#8b5cf6" },
+  article:  { label: "Article",  color: "#0ea5e9" },
+  resource: { label: "Resource", color: "#6aaa1e" },
+};
+
+const SUPPORTED_DOMAINS = ["archive.org", "wikipedia.org", "gutenberg.org"];
+
+function isSupportedUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.replace("www.", "");
+    return SUPPORTED_DOMAINS.some((d) => host.includes(d));
+  } catch { return false; }
+}
+
+function buildSearchTerms(text: string): string[] {
+  const keywords = extractKeywords(text, 12);
+  return keywords.slice(0, 6).map((k) => k.word);
 }
 
 function MatchedResourcesBody() {
-  const {
-    brainstormText,
-    integrationTexts,
-    integrationConnections,
-    inventoryFiles,
-    addToInventory,
-  } = useWorkspace();
+  const { brainstormText, integrationConnections, addToInventory } = useWorkspace();
 
-  // ── Build candidate pool from BOTH sources ──────────────────────────────────
-  // Source 1: integrationTexts["scraped-<id>"] — populated immediately on scrape
-  const textCandidates: MatchCandidate[] = Object.entries(integrationTexts)
-    .filter(([key, val]) => key.startsWith("scraped-") && val && val.trim().length > 50)
-    .map(([key, val]) => {
-      const connId = key.replace("scraped-", "");
-      const conn = integrationConnections.find((c) => c.id === connId);
-      const wc = val.trim().split(/\s+/).length;
-      return {
-        id: `scraped-${connId}`,
-        name: conn?.label || connId,
-        content: val,
-        wordCount: wc,
-        charCount: val.length,
-      };
-    });
+  const [connStates, setConnStates] = useState<ConnSearchState[]>([]);
+  const searchedRef = useRef<string>("");
 
-  // Source 2: inventoryFiles with categoryId "integration" (added by IntegrationsPanel)
-  const inventoryCandidates: MatchCandidate[] = inventoryFiles
-    .filter((f) => f.categoryId === "integration" && f.content && f.content.length > 50)
-    .map((f) => ({
-      id: `inv-${f.id}`,
-      name: f.name,
-      content: f.content!,
-      wordCount: f.wordCount,
-      charCount: f.charCount,
-    }));
-
-  // Merge — prefer textCandidates, supplement with any inventoryFiles not already covered
-  const coveredConnIds = new Set(textCandidates.map((c) => c.id.replace("scraped-", "")));
-  const extraInventory = inventoryCandidates.filter(
-    (c) => !coveredConnIds.has(c.id.replace(/^inv-integration-/, ""))
+  // URL connections only
+  const urlConns = integrationConnections.filter(
+    (c) => c.type === "hyperlink" && c.url
   );
-  const allCandidates = [...textCandidates, ...extraInventory];
 
-  // ── Empty states ────────────────────────────────────────────────────────────
+  const searchKey = `${brainstormText.slice(0, 200)}|${urlConns.map((c) => c.id).join(",")}`;
+
+  useEffect(() => {
+    if (!brainstormText.trim() || urlConns.length === 0) return;
+    if (searchedRef.current === searchKey) return;
+    searchedRef.current = searchKey;
+
+    const terms = buildSearchTerms(brainstormText);
+    if (terms.length === 0) return;
+
+    // Initialise states
+    const initial: ConnSearchState[] = urlConns.map((conn) => ({
+      connId: conn.id,
+      label: conn.label,
+      siteType: "detecting",
+      status: isSupportedUrl(conn.url!) ? "loading" : "unsupported",
+      items: [],
+      query: terms.join(" "),
+    }));
+    setConnStates(initial);
+
+    // Fire searches in parallel
+    urlConns.forEach((conn) => {
+      if (!isSupportedUrl(conn.url!)) return;
+
+      fetch("/api/search-resources", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: conn.url, terms }),
+      })
+        .then((r) => r.json())
+        .then((data: { items: ResourceItem[]; siteType: string; query: string }) => {
+          setConnStates((prev) =>
+            prev.map((s) =>
+              s.connId === conn.id
+                ? { ...s, status: "done", items: data.items ?? [], siteType: data.siteType, query: data.query }
+                : s
+            )
+          );
+        })
+        .catch(() => {
+          setConnStates((prev) =>
+            prev.map((s) => (s.connId === conn.id ? { ...s, status: "error" } : s))
+          );
+        });
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchKey]);
+
+  // Save found items to Inventory
+  useEffect(() => {
+    for (const cs of connStates) {
+      if (cs.status !== "done") continue;
+      for (const item of cs.items.slice(0, 6)) {
+        const content = [item.title, item.creator, item.description, item.url].filter(Boolean).join("\n");
+        addToInventory({
+          id: `matched-resource-${item.id}`,
+          categoryId: "matched",
+          name: item.title,
+          mimeType: "text/plain",
+          size: content.length,
+          content,
+          dataUrl: null,
+          blobUrl: null,
+          status: "ready",
+          wordCount: content.split(/\s+/).length,
+          charCount: content.length,
+        });
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connStates]);
+
+  // ── Empty states ─────────────────────────────────────────────────────────────
   if (!brainstormText.trim()) {
     return (
       <p className="text-[11px] text-gray-400 leading-relaxed">
-        Add files or notes in the Brainstorm panel — matched resources from your integrations will appear here automatically.
+        Add files or notes to the Brainstorm panel — this card will search your connected sources for matching books, audio, video, and images.
       </p>
     );
   }
 
-  if (allCandidates.length === 0) {
+  if (urlConns.length === 0) {
     return (
       <p className="text-[11px] text-gray-400 leading-relaxed">
-        Connect a URL or API in the Integrations panel — this card will automatically match that content against your brainstorm.
+        Connect a resource library (archive.org, Wikipedia, Project Gutenberg) in the Integrations panel — this card will search it for content matching your project.
       </p>
     );
   }
 
-  // ── Keyword extraction & scoring ────────────────────────────────────────────
-  const keywords = extractKeywords(brainstormText, 30);
-  const keywordWords = keywords.map((k) => k.word);
-  const actions = deriveActions(keywords);
-
-  // Score every candidate (allow score 0 — rank them all, show top 6)
-  const scored = allCandidates
-    .map((candidate) => {
-      const fakeFile: IngestedFile = {
-        id: candidate.id,
-        categoryId: "integration",
-        name: candidate.name,
-        mimeType: "text/plain",
-        size: candidate.charCount,
-        content: candidate.content,
-        dataUrl: null,
-        blobUrl: null,
-        status: "ready",
-        wordCount: candidate.wordCount,
-        charCount: candidate.charCount,
-      };
-      return { candidate, score: scoreItem(fakeFile, keywords) };
-    })
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 6);
-
-  const maxScore = scored[0]?.score ?? 0;
-
-  // ── Save full content of top matches to Inventory (deduplicated) ─────────────
-  useEffect(() => {
-    for (const { candidate } of scored) {
-      addToInventory({
-        id: `matched-rec-${candidate.id}`,
-        categoryId: "matched",
-        name: `Matched: ${candidate.name}`,
-        mimeType: "text/plain",
-        size: candidate.charCount,
-        content: candidate.content,
-        dataUrl: null,
-        blobUrl: null,
-        status: "ready",
-        wordCount: candidate.wordCount,
-        charCount: candidate.charCount,
-      });
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [brainstormText, allCandidates.length]);
+  const terms = buildSearchTerms(brainstormText);
+  const actions = deriveActions(extractKeywords(brainstormText, 25));
+  const allItems = connStates.flatMap((cs) => cs.items);
+  const loading = connStates.some((cs) => cs.status === "loading");
 
   return (
     <div className="space-y-4">
-      {/* Matched resources — summary view */}
-      <div>
-        <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
-          {scored.length} Source{scored.length !== 1 ? "s" : ""} · full content saved to Inventory
-        </p>
-        <div className="space-y-2">
-          {scored.map(({ candidate, score }) => {
-            const snippet = getBestSnippet(candidate.content, keywordWords);
-            const pct = maxScore > 0 ? Math.round((score / maxScore) * 100) : 0;
-            return (
-              <div key={candidate.id} className="border border-gray-200 rounded-lg p-2.5 bg-gray-50 space-y-1.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Link size={10} className="text-[#8dc63f] shrink-0" />
-                    <span className="text-[11px] font-semibold text-gray-800 truncate">{candidate.name}</span>
-                  </div>
-                  <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-[#e8f5d0] text-[#4a7a10] leading-none">
-                    {pct}% match
-                  </span>
-                </div>
-                {snippet && (
-                  <p className="text-[10px] text-gray-500 leading-relaxed line-clamp-2">{snippet}</p>
-                )}
-                <p className="text-[9px] text-gray-300 italic">Full content → Inventory</p>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Derived actions */}
-      {actions.length > 0 && (
+      {/* Search query pill */}
+      {terms.length > 0 && (
         <div>
-          <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Recommended Actions</p>
+          <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Searching for</p>
+          <div className="flex flex-wrap gap-1">
+            {terms.map((t) => (
+              <span key={t} className="px-2 py-0.5 text-[10px] bg-[#f0f8e8] text-[#4a7a10] rounded-full font-medium border border-[#c8e8a0]">
+                {t}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Per-connection results */}
+      {connStates.map((cs) => (
+        <div key={cs.connId}>
+          <div className="flex items-center gap-1.5 mb-2">
+            <Link size={9} className="text-gray-400 shrink-0" />
+            <p className="text-[9px] font-semibold text-gray-500 uppercase tracking-wider truncate flex-1">{cs.label}</p>
+            {cs.status === "loading" && (
+              <span className="text-[9px] text-gray-300 animate-pulse">Searching…</span>
+            )}
+            {cs.status === "unsupported" && (
+              <span className="text-[9px] text-amber-400 italic">Not yet searchable</span>
+            )}
+            {cs.status === "error" && (
+              <span className="text-[9px] text-red-400">Search failed</span>
+            )}
+            {cs.status === "done" && (
+              <span className="text-[9px] text-gray-300">{cs.items.length} found</span>
+            )}
+          </div>
+
+          {cs.status === "unsupported" && (
+            <p className="text-[10px] text-gray-400 italic pl-3.5">
+              Deep search works with archive.org, Wikipedia, and Project Gutenberg. This site's homepage content was used instead.
+            </p>
+          )}
+
+          {cs.status === "done" && cs.items.length === 0 && (
+            <p className="text-[10px] text-gray-400 italic pl-3.5">No items found for these terms.</p>
+          )}
+
+          {cs.items.length > 0 && (
+            <div className="space-y-2">
+              {cs.items.slice(0, 6).map((item) => {
+                const ts = TYPE_STYLE[item.type] ?? TYPE_STYLE.resource;
+                return (
+                  <div key={item.id} className="border border-gray-200 rounded-lg p-2.5 bg-gray-50 space-y-1">
+                    <div className="flex items-start gap-2">
+                      <span
+                        className="shrink-0 text-[8px] font-bold px-1.5 py-0.5 rounded mt-0.5 leading-none"
+                        style={{ backgroundColor: ts.color + "18", color: ts.color }}
+                      >
+                        {ts.label}
+                      </span>
+                      <p className="text-[11px] font-semibold text-gray-800 leading-snug flex-1 min-w-0">{item.title}</p>
+                    </div>
+
+                    {item.creator && (
+                      <p className="text-[9px] text-gray-400 leading-snug">{item.creator}</p>
+                    )}
+
+                    {item.description && (
+                      <p className="text-[10px] text-gray-500 leading-relaxed line-clamp-2">{item.description}</p>
+                    )}
+
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[9px] font-medium text-[#6aaa1e] hover:underline mt-0.5"
+                    >
+                      <ExternalLink size={9} />
+                      Open
+                    </a>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ))}
+
+      {/* Loading skeleton */}
+      {loading && connStates.every((cs) => cs.items.length === 0) && (
+        <div className="space-y-2">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="border border-gray-100 rounded-lg p-2.5 bg-gray-50 space-y-1.5 animate-pulse">
+              <div className="h-2.5 bg-gray-200 rounded w-3/4" />
+              <div className="h-2 bg-gray-100 rounded w-full" />
+              <div className="h-2 bg-gray-100 rounded w-2/3" />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Suggested actions */}
+      {!loading && allItems.length > 0 && actions.length > 0 && (
+        <div>
+          <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Suggested next steps</p>
           <ol className="space-y-2">
             {actions.map((action, i) => (
               <li key={i} className="flex gap-2">
@@ -420,18 +519,8 @@ function MatchedResourcesBody() {
         </div>
       )}
 
-      {/* Top keywords */}
-      {keywords.length > 0 && (
-        <div>
-          <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Key themes detected</p>
-          <div className="flex flex-wrap gap-1">
-            {keywords.slice(0, 12).map(({ word, count }) => (
-              <span key={word} className="px-1.5 py-0.5 text-[9px] bg-gray-100 text-gray-500 rounded font-medium">
-                {word} <span className="text-gray-300">×{count}</span>
-              </span>
-            ))}
-          </div>
-        </div>
+      {!loading && allItems.length > 0 && (
+        <p className="text-[9px] text-gray-300 italic">{allItems.length} item{allItems.length !== 1 ? "s" : ""} saved to Inventory</p>
       )}
     </div>
   );
