@@ -1,6 +1,6 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect } from "react";
 import {
-  ChevronDown, ChevronRight, X, ShoppingBag,
+  ChevronDown, ChevronRight, X,
   FileText, Image, Film, Music, File,
 } from "lucide-react";
 import { useWorkspace, type IngestedFile } from "./WorkspaceContext";
@@ -29,7 +29,7 @@ interface AnyItem {
   type: ItemType;
   addedAt: number;
   tags: string;
-  source: "manual" | "brainstorm" | "marketplace";
+  source: "manual" | "brainstorm";
   file?: IngestedFile;
 }
 
@@ -139,12 +139,6 @@ function InventoryItemCard({
             {item.type}
           </span>
 
-          {item.source === "marketplace" && (
-            <span className="ml-1 text-[9px] px-1.5 py-0.5 bg-[#f0f8e8] text-[#6aaa1e] rounded shrink-0 flex items-center gap-0.5">
-              <ShoppingBag size={8} /> deal
-            </span>
-          )}
-
           {item.file?.categoryId === "matched" && (
             <span className="ml-1 text-[9px] px-1.5 py-0.5 bg-[#eef2ff] text-[#6366f1] rounded shrink-0">
               matched
@@ -208,14 +202,6 @@ function InventoryItemCard({
             </>
           )}
 
-          {/* Marketplace items */}
-          {item.source === "marketplace" && !item.file && (
-            <div className="border border-gray-200 rounded bg-white px-2.5 py-2 mt-1">
-              <p className="text-[10px] text-gray-700 leading-relaxed">{item.name}</p>
-              {item.tags && <p className="text-[9px] text-gray-400 mt-1">{item.tags}</p>}
-            </div>
-          )}
-
           {/* Manual items with no content */}
           {item.source === "manual" && !item.file && !item.tags && (
             <p className="text-[10px] text-gray-400 italic">No additional details.</p>
@@ -229,29 +215,9 @@ function InventoryItemCard({
 // ── Main exported content component ───────────────────────────────────────────
 
 export function InventoryContent({ sort, searchQuery = "" }: { sort: SortMode; searchQuery?: string }) {
-  const { inventoryFiles, removeFromInventory, integrationTexts, setIntegrationText } = useWorkspace();
+  const { inventoryFiles, removeFromInventory, setIntegrationText } = useWorkspace();
 
-  const [marketplaceItems, setMarketplaceItems] = useState<AnyItem[]>([]);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
-  const parsedMarketplaceRef = useRef(false);
-
-  // Parse marketplace won-deals once
-  const marketplaceText = integrationTexts["marketplace-won"] || "";
-  useEffect(() => {
-    if (!marketplaceText.trim() || parsedMarketplaceRef.current) return;
-    parsedMarketplaceRef.current = true;
-    const lines = marketplaceText.split("\n").filter((l) => l.trim() && !l.startsWith("Won Deals:"));
-    setMarketplaceItems(
-      lines.slice(0, 20).map((line) => ({
-        id: `mp-${crypto.randomUUID()}`,
-        name: line.trim(),
-        type: "product" as ItemType,
-        addedAt: Date.now(),
-        tags: "from marketplace",
-        source: "marketplace" as const,
-      }))
-    );
-  }, [marketplaceText]);
 
   // Lift brainstorm files into the unified item shape
   const brainstormItems: AnyItem[] = inventoryFiles.map((f) => ({
@@ -265,7 +231,7 @@ export function InventoryContent({ sort, searchQuery = "" }: { sort: SortMode; s
   }));
 
   // Keep workspace context text in sync
-  const allItems = [...brainstormItems, ...marketplaceItems];
+  const allItems = brainstormItems;
   useEffect(() => {
     if (!allItems.length) { setIntegrationText("inventory-all", ""); return; }
     const text = allItems.map((i) => `${i.name} [${i.type}]${i.tags ? ` — ${i.tags}` : ""}`).join("\n");
@@ -289,8 +255,6 @@ export function InventoryContent({ sort, searchQuery = "" }: { sort: SortMode; s
   const removeItem = useCallback((item: AnyItem) => {
     if (item.source === "brainstorm") {
       removeFromInventory(item.id.replace(/^bs-/, ""));
-    } else {
-      setMarketplaceItems((prev) => prev.filter((i) => i.id !== item.id));
     }
     setExpandedIds((prev) => { const next = new Set(prev); next.delete(item.id); return next; });
   }, [removeFromInventory]);

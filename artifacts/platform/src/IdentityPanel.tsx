@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, X, User, BarChart2, Puzzle, GitMerge, Pen, Package, ShoppingBag, Globe } from "lucide-react";
+import { ChevronDown, ChevronRight, X, User, BarChart2, Puzzle, GitMerge, Pen, Package, Globe } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 import { FRAMEWORK_REGIONS } from "./FrameworkPanel";
 
@@ -15,7 +15,6 @@ export const IDENTITY_OPTIONS: IdentityOption[] = [
   { id: "insights",    label: "Synthesized Insights", description: "Distilled findings from your Synthesize runs." },
   { id: "style",       label: "Personal Style",       description: "Your design and creative identity, derived from your content." },
   { id: "inventory",   label: "Inventory Profile",    description: "What you own, how it is sorted, and where it came from." },
-  { id: "marketplace", label: "Marketplace Activity", description: "Your buy, sell, and negotiation history in this session." },
 ];
 
 // ── Shared card shell ─────────────────────────────────────────────────────────
@@ -170,8 +169,6 @@ const STREAM_META: Record<string, { label: string; icon: string }> = {
   "competitor-analysis":{ label: "Competitor Analysis",  icon: "🏆" },
   "pricing-strategy":   { label: "Pricing Strategy",     icon: "💲" },
   "demand-signals":     { label: "Demand Signals",       icon: "📈" },
-  "marketplace-buy":    { label: "Marketplace Buy",      icon: "🛒" },
-  "marketplace-sell":   { label: "Marketplace Sell",     icon: "🏷️" },
   "inventory-all":      { label: "Inventory",            icon: "📦" },
   "inventory-org":      { label: "Inventory Structure",  icon: "🗂️" },
 };
@@ -278,18 +275,16 @@ function InventoryProfileCard({ isExpanded, onToggle, onRemove }: { isExpanded: 
 
   const inventoryText  = integrationTexts["inventory-all"]  ?? "";
   const orgText        = integrationTexts["inventory-org"]  ?? "";
-  const marketText     = integrationTexts["marketplace-sell"] ?? "";
 
   const inventoryLines = inventoryText.split("\n").filter((l) => l.trim() && l !== "Inventory Items");
-  const marketLines    = marketText.split("\n").filter((l) => l.trim() && !l.startsWith("Marketplace"));
 
-  const totalItems = inventoryLines.length + (marketLines.length > 0 ? marketLines.length : 0);
+  const totalItems = inventoryLines.length;
 
   return (
     <CardShell icon={Package} label="Inventory Profile" badge={totalItems || null}
       isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove}>
       {totalItems === 0 && !inventorySortMode ? (
-        <EmptyHint text="No inventory yet — add items in the Inventory panel or create Marketplace listings." />
+        <EmptyHint text="No inventory yet — add items in the Inventory panel." />
       ) : (
         <div className="space-y-2">
           {inventorySortMode && (
@@ -310,63 +305,10 @@ function InventoryProfileCard({ isExpanded, onToggle, onRemove }: { isExpanded: 
               {inventoryLines.length > 8 && <p className="text-[9px] text-gray-400 mt-1">+{inventoryLines.length - 8} more</p>}
             </div>
           )}
-          {marketLines.length > 0 && (
-            <div>
-              <p className="text-[9px] font-bold uppercase tracking-wider text-gray-400 mb-1">From Marketplace ({marketLines.length})</p>
-              {marketLines.slice(0, 5).map((line, i) => (
-                <p key={i} className="text-[10px] text-gray-600 py-0.5 border-b border-gray-50 last:border-0 truncate">{line}</p>
-              ))}
-            </div>
-          )}
           {orgText && (
             <div className="pt-1 border-t border-gray-100">
               <p className="text-[9px] font-bold uppercase tracking-wider text-gray-400 mb-1">Structure Recommendation</p>
               <p className="text-[10px] text-gray-500 leading-relaxed">{orgText.replace(/^Organizational recommendation:\s*/i, "").slice(0, 200)}</p>
-            </div>
-          )}
-        </div>
-      )}
-    </CardShell>
-  );
-}
-
-// ── Marketplace Activity card ──────────────────────────────────────────────────
-
-function MarketplaceActivityCard({ isExpanded, onToggle, onRemove }: { isExpanded: boolean; onToggle: () => void; onRemove: () => void }) {
-  const { integrationTexts } = useWorkspace();
-
-  const buyText  = integrationTexts["marketplace-buy"]  ?? "";
-  const sellText = integrationTexts["marketplace-sell"] ?? "";
-
-  const hasBuy  = buyText.trim().length > 0;
-  const hasSell = sellText.trim().length > 0;
-
-  const buyPreview  = buyText.split("\n").filter((l) => l.trim()).slice(0, 3).join(" · ").slice(0, 150);
-  const sellPreview = sellText.split("\n").filter((l) => l.trim()).slice(0, 3).join(" · ").slice(0, 150);
-
-  return (
-    <CardShell icon={ShoppingBag} label="Marketplace Activity" badge={hasBuy || hasSell ? (hasBuy && hasSell ? 2 : 1) : null}
-      isExpanded={isExpanded} onToggle={onToggle} onRemove={onRemove}>
-      {!hasBuy && !hasSell ? (
-        <EmptyHint text="No marketplace activity yet — use Buy or Sell in the Marketplace panel to build your trading profile." />
-      ) : (
-        <div className="space-y-2">
-          {hasBuy && (
-            <div className="border border-gray-100 rounded-md p-2">
-              <div className="flex items-center gap-1.5 mb-1">
-                <span className="text-[11px]">🛒</span>
-                <span className="text-[10px] font-semibold text-gray-700">Buy Intelligence</span>
-              </div>
-              <p className="text-[10px] text-gray-500 leading-relaxed">{buyPreview}{buyText.length > 150 ? "…" : ""}</p>
-            </div>
-          )}
-          {hasSell && (
-            <div className="border border-gray-100 rounded-md p-2">
-              <div className="flex items-center gap-1.5 mb-1">
-                <span className="text-[11px]">🏷️</span>
-                <span className="text-[10px] font-semibold text-gray-700">Sell Listings</span>
-              </div>
-              <p className="text-[10px] text-gray-500 leading-relaxed">{sellPreview}{sellText.length > 150 ? "…" : ""}</p>
             </div>
           )}
         </div>
@@ -393,6 +335,5 @@ export function IdentityAccordionCard({
   if (option.id === "insights")     return <InsightsCard     {...props} />;
   if (option.id === "style")        return <StyleCard        {...props} />;
   if (option.id === "inventory")    return <InventoryProfileCard {...props} />;
-  if (option.id === "marketplace")  return <MarketplaceActivityCard {...props} />;
   return null;
 }

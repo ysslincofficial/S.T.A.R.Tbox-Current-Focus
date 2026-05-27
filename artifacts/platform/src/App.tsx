@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
   User, BarChart2, Puzzle, Lightbulb,
-  Globe, Star, Pen, ShoppingBag, Package,
+  Globe, Star, Pen, Package,
   RefreshCw, MapPin, Search, Send,
   ChevronDown, ChevronRight, X, GripVertical, Zap,
 } from "lucide-react";
@@ -11,7 +11,6 @@ import { IntegrationAccordionCard, INTEGRATION_OPTIONS } from "./IntegrationsPan
 import { EcosystemAccordionCard, ECOSYSTEM_CARDS } from "./EcosystemPanel";
 import { RecommendationsAccordionCard, RECOMMENDATION_OPTIONS } from "./RecommendationsPanel";
 import { DesignPanelContainer, DESIGN_OPTIONS } from "./DesignPanel";
-import { MarketplaceAccordionCard, MARKETPLACE_OPTIONS } from "./MarketplacePanel";
 import { InventoryContent, INVENTORY_OPTIONS, type SortMode } from "./InventoryPanel";
 import { IdentityAccordionCard, IDENTITY_OPTIONS } from "./IdentityPanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
@@ -102,7 +101,7 @@ function PipelineBridge() {
     });
   }, [brainstormText, insightCards.length, setEcosystemScore]);
 
-  // 1c. Design panel — dominant theme → designSignal (also feeds Marketplace)
+  // 1c. Design panel — dominant theme → designSignal
   useEffect(() => {
     if (!brainstormText.trim()) { setDesignSignal(null); return; }
     const text = brainstormText.toLowerCase();
@@ -141,22 +140,6 @@ function PipelineBridge() {
     if (hints.length > 0) {
       setIntegrationText("algo-integrations", `Suggested integrations based on your content: ${hints.join(", ")}`);
     }
-  }, [brainstormText, setIntegrationText]);
-
-  // 1f. Marketplace panel — pre-AI buy/sell signals from content keywords
-  useEffect(() => {
-    if (!brainstormText.trim()) {
-      setIntegrationText("algo-marketplace-buy", "");
-      setIntegrationText("algo-marketplace-sell", "");
-      return;
-    }
-    const text = brainstormText.toLowerCase();
-    const buyKws  = ["need","require","looking for","seeking","want to acquire","hire","access","source","partner with","invest in","procure","buy"];
-    const sellKws = ["offer","provide","deliver","teach","consult","support","sell","license","share","export","publish","mentor","facilitate"];
-    const buyHits  = buyKws.filter((kw) => text.includes(kw));
-    const sellHits = sellKws.filter((kw) => text.includes(kw));
-    if (buyHits.length > 0)  setIntegrationText("algo-marketplace-buy",  `Pre-analysis buy signals: ${buyHits.join(", ")}`);
-    if (sellHits.length > 0) setIntegrationText("algo-marketplace-sell", `Pre-analysis sell signals: ${sellHits.join(", ")}`);
   }, [brainstormText, setIntegrationText]);
 
   // ══════════════════════════════════════════════════════════════════════════════
@@ -309,11 +292,6 @@ const TOOLS = [
     name: "Design", icon: Pen, customCard: "design",
     description: "Personal design recommendations derived from your workspace content and cultural frameworks.",
     options: DESIGN_OPTIONS.map((o) => ({ id: o.id, label: o.label, action: "", content: o.description })),
-  },
-  {
-    name: "Marketplace", icon: ShoppingBag, customCard: "marketplace",
-    description: "A Buy and Sell Marketplace connected to your workspace.",
-    options: MARKETPLACE_OPTIONS.map((o) => ({ id: o.id, label: o.label, action: "", content: o.description })),
   },
   {
     name: "Inventory", icon: Package, customCard: "inventory",
@@ -506,7 +484,6 @@ function ToolWindow({
   const isRecommendations = "customCard" in tool && tool.customCard === "recommendations";
   const isDesign = "customCard" in tool && tool.customCard === "design";
   const isIdentity    = "customCard" in tool && tool.customCard === "identity";
-  const isMarketplace = "customCard" in tool && tool.customCard === "marketplace";
   const isInventory   = "customCard" in tool && tool.customCard === "inventory";
   const activeOptions = isInventory
     ? tool.options
@@ -645,20 +622,6 @@ function ToolWindow({
                       isExpanded={panel.expandedCards.includes(opt.id)}
                       onToggle={() => onToggleCard(opt.id)}
                       onRemove={() => onRemoveCard(opt.id)}
-                    />
-                  );
-                }
-                if (isMarketplace) {
-                  const option = MARKETPLACE_OPTIONS.find((o) => o.id === opt.id);
-                  if (!option) return null;
-                  return (
-                    <MarketplaceAccordionCard
-                      key={opt.id}
-                      option={option}
-                      isExpanded={panel.expandedCards.includes(opt.id)}
-                      onToggle={() => onToggleCard(opt.id)}
-                      onRemove={() => onRemoveCard(opt.id)}
-                      autoIntegrate={panel.autoIntegrate}
                     />
                   );
                 }
