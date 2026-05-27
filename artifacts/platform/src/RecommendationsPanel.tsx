@@ -255,13 +255,60 @@ function deriveActions(keywords: Array<{ word: string; count: number }>): string
   return actions;
 }
 
+// Candidate type — built from both integrationTexts and inventoryFiles
+interface MatchCandidate {
+  id: string;
+  name: string;
+  content: string;
+  wordCount: number;
+  charCount: number;
+}
+
 function MatchedResourcesBody() {
-  const { brainstormText, inventoryFiles, addToInventory } = useWorkspace();
+  const {
+    brainstormText,
+    integrationTexts,
+    integrationConnections,
+    inventoryFiles,
+    addToInventory,
+  } = useWorkspace();
 
-  const integrationItems = inventoryFiles.filter(
-    (f) => f.categoryId === "integration" && f.content && f.content.length > 50
+  // ── Build candidate pool from BOTH sources ──────────────────────────────────
+  // Source 1: integrationTexts["scraped-<id>"] — populated immediately on scrape
+  const textCandidates: MatchCandidate[] = Object.entries(integrationTexts)
+    .filter(([key, val]) => key.startsWith("scraped-") && val && val.trim().length > 50)
+    .map(([key, val]) => {
+      const connId = key.replace("scraped-", "");
+      const conn = integrationConnections.find((c) => c.id === connId);
+      const wc = val.trim().split(/\s+/).length;
+      return {
+        id: `scraped-${connId}`,
+        name: conn?.label || connId,
+        content: val,
+        wordCount: wc,
+        charCount: val.length,
+      };
+    });
+
+  // Source 2: inventoryFiles with categoryId "integration" (added by IntegrationsPanel)
+  const inventoryCandidates: MatchCandidate[] = inventoryFiles
+    .filter((f) => f.categoryId === "integration" && f.content && f.content.length > 50)
+    .map((f) => ({
+      id: `inv-${f.id}`,
+      name: f.name,
+      content: f.content!,
+      wordCount: f.wordCount,
+      charCount: f.charCount,
+    }));
+
+  // Merge — prefer textCandidates, supplement with any inventoryFiles not already covered
+  const coveredConnIds = new Set(textCandidates.map((c) => c.id.replace("scraped-", "")));
+  const extraInventory = inventoryCandidates.filter(
+    (c) => !coveredConnIds.has(c.id.replace(/^inv-integration-/, ""))
   );
+  const allCandidates = [...textCandidates, ...extraInventory];
 
+  // ── Empty states ────────────────────────────────────────────────────────────
   if (!brainstormText.trim()) {
     return (
       <p className="text-[11px] text-gray-400 leading-relaxed">
@@ -270,7 +317,7 @@ function MatchedResourcesBody() {
     );
   }
 
-  if (integrationItems.length === 0) {
+  if (allCandidates.length === 0) {
     return (
       <p className="text-[11px] text-gray-400 leading-relaxed">
         Connect a URL or API in the Integrations panel — this card will automatically match that content against your brainstorm.
@@ -278,63 +325,71 @@ function MatchedResourcesBody() {
     );
   }
 
-  const keywords = extractKeywords(brainstormText, 25);
+  // ── Keyword extraction & scoring ────────────────────────────────────────────
+  const keywords = extractKeywords(brainstormText, 30);
   const keywordWords = keywords.map((k) => k.word);
   const actions = deriveActions(keywords);
 
-  const scored = integrationItems
-    .map((item) => ({ item, score: scoreItem(item, keywords) }))
-    .filter((r) => r.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 6);
-
-  // Save full content of matched items to Inventory (deduplicated)
-  useEffect(() => {
-    for (const { item } of scored) {
-      const inventoryId = `matched-rec-${item.id}`;
-      addToInventory({
-        id: inventoryId,
-        categoryId: "matched",
-        name: `Matched: ${item.name}`,
+  // Score every candidate (allow score 0 — rank them all, show top 6)
+  const scored = allCandidates
+    .map((candidate) => {
+      const fakeFile: IngestedFile = {
+        id: candidate.id,
+        categoryId: "integration",
+        name: candidate.name,
         mimeType: "text/plain",
-        size: item.content?.length ?? 0,
-        content: item.content,
+        size: candidate.charCount,
+        content: candidate.content,
         dataUrl: null,
         blobUrl: null,
         status: "ready",
-        wordCount: item.wordCount,
-        charCount: item.charCount,
+        wordCount: candidate.wordCount,
+        charCount: candidate.charCount,
+      };
+      return { candidate, score: scoreItem(fakeFile, keywords) };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 6);
+
+  const maxScore = scored[0]?.score ?? 0;
+
+  // ── Save full content of top matches to Inventory (deduplicated) ─────────────
+  useEffect(() => {
+    for (const { candidate } of scored) {
+      addToInventory({
+        id: `matched-rec-${candidate.id}`,
+        categoryId: "matched",
+        name: `Matched: ${candidate.name}`,
+        mimeType: "text/plain",
+        size: candidate.charCount,
+        content: candidate.content,
+        dataUrl: null,
+        blobUrl: null,
+        status: "ready",
+        wordCount: candidate.wordCount,
+        charCount: candidate.charCount,
       });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [brainstormText, integrationItems.length]);
-
-  if (scored.length === 0) {
-    return (
-      <p className="text-[11px] text-gray-400 leading-relaxed">
-        No strong keyword overlap found yet. Add more content to the Brainstorm panel or connect more integrations.
-      </p>
-    );
-  }
+  }, [brainstormText, allCandidates.length]);
 
   return (
     <div className="space-y-4">
       {/* Matched resources — summary view */}
       <div>
         <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
-          {scored.length} Matched Source{scored.length !== 1 ? "s" : ""} · full content saved to Inventory
+          {scored.length} Source{scored.length !== 1 ? "s" : ""} · full content saved to Inventory
         </p>
         <div className="space-y-2">
-          {scored.map(({ item, score }) => {
-            const snippet = getBestSnippet(item.content ?? "", keywordWords);
-            const maxScore = scored[0].score;
-            const pct = Math.round((score / maxScore) * 100);
+          {scored.map(({ candidate, score }) => {
+            const snippet = getBestSnippet(candidate.content, keywordWords);
+            const pct = maxScore > 0 ? Math.round((score / maxScore) * 100) : 0;
             return (
-              <div key={item.id} className="border border-gray-200 rounded-lg p-2.5 bg-gray-50 space-y-1.5">
+              <div key={candidate.id} className="border border-gray-200 rounded-lg p-2.5 bg-gray-50 space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Link size={10} className="text-[#8dc63f] shrink-0" />
-                    <span className="text-[11px] font-semibold text-gray-800 truncate">{item.name}</span>
+                    <span className="text-[11px] font-semibold text-gray-800 truncate">{candidate.name}</span>
                   </div>
                   <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-[#e8f5d0] text-[#4a7a10] leading-none">
                     {pct}% match
@@ -366,16 +421,18 @@ function MatchedResourcesBody() {
       )}
 
       {/* Top keywords */}
-      <div>
-        <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Key themes detected</p>
-        <div className="flex flex-wrap gap-1">
-          {keywords.slice(0, 12).map(({ word, count }) => (
-            <span key={word} className="px-1.5 py-0.5 text-[9px] bg-gray-100 text-gray-500 rounded font-medium">
-              {word} <span className="text-gray-300">×{count}</span>
-            </span>
-          ))}
+      {keywords.length > 0 && (
+        <div>
+          <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Key themes detected</p>
+          <div className="flex flex-wrap gap-1">
+            {keywords.slice(0, 12).map(({ word, count }) => (
+              <span key={word} className="px-1.5 py-0.5 text-[9px] bg-gray-100 text-gray-500 rounded font-medium">
+                {word} <span className="text-gray-300">×{count}</span>
+              </span>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
