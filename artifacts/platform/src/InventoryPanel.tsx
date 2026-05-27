@@ -145,6 +145,12 @@ function InventoryItemCard({
             </span>
           )}
 
+          {item.file?.categoryId === "matched" && (
+            <span className="ml-1 text-[9px] px-1.5 py-0.5 bg-[#eef2ff] text-[#6366f1] rounded shrink-0">
+              matched
+            </span>
+          )}
+
           <span className="ml-auto text-[9px] text-gray-300 shrink-0 pl-2">{date}</span>
         </button>
 

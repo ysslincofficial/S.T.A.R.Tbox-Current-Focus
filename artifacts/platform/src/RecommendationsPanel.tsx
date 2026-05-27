@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { ChevronDown, ChevronRight, X, Check, MapPin, AlertCircle, Zap } from "lucide-react";
+import { ChevronDown, ChevronRight, X, Check, MapPin, AlertCircle, Zap, Link, ExternalLink } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
-import type { InventorySortMode, InsightCard } from "./WorkspaceContext";
+import type { InventorySortMode, InsightCard, IngestedFile } from "./WorkspaceContext";
 import { FRAMEWORK_REGIONS } from "./FrameworkPanel";
 
 function getLabelForId(id: string): string {
@@ -171,6 +171,215 @@ function GenerateInsightsBody() {
   );
 }
 
+// ── Algorithmic Matched Resources engine ───────────────────────────────────────
+
+const STOPWORDS = new Set([
+  "a","an","the","and","or","but","in","on","at","to","for","of","with","by",
+  "from","as","is","are","was","were","be","been","being","have","has","had",
+  "do","does","did","will","would","could","should","may","might","shall","can",
+  "not","no","nor","so","yet","both","either","neither","that","this","these",
+  "those","it","its","my","your","his","her","our","their","we","you","he","she",
+  "they","i","me","him","us","them","what","which","who","when","where","why",
+  "how","all","each","every","few","more","most","other","some","such","than",
+  "then","here","there","also","just","about","above","after","before","between",
+  "into","through","during","over","under","again","further","while","although",
+  "because","since","until","if","though","any","same","up","out","off","down",
+  "very","only","own","too","been","its","was","are","said","they","were","would",
+  "their","been","have","will","one","two","three","four","five","first","last",
+  "new","old","good","great","many","much","even","well","also","back","still",
+  "way","make","made","like","look","use","used","using","know","take","come",
+  "get","see","need","want","help","work","go","going","done","set","put","show",
+]);
+
+function extractKeywords(text: string, topN = 25): Array<{ word: string; count: number }> {
+  const words = text.toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/)
+    .filter((w) => w.length >= 4 && !STOPWORDS.has(w));
+  const counts: Record<string, number> = {};
+  for (const w of words) counts[w] = (counts[w] || 0) + 1;
+  return Object.entries(counts)
+    .map(([word, count]) => ({ word, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, topN);
+}
+
+function scoreItem(item: IngestedFile, keywords: Array<{ word: string; count: number }>): number {
+  if (!item.content) return 0;
+  const content = item.content.toLowerCase();
+  const name = item.name.toLowerCase();
+  let score = 0;
+  for (const { word, count } of keywords) {
+    const inContent = (content.match(new RegExp(word, "g")) || []).length;
+    const inName = (name.match(new RegExp(word, "g")) || []).length * 3;
+    score += (inContent + inName) * Math.log(count + 1);
+  }
+  return Math.round(score);
+}
+
+function getBestSnippet(content: string, keywords: string[]): string {
+  const sentences = content.split(/(?<=[.!\n])/).map((s) => s.trim()).filter((s) => s.length > 30);
+  let best = ""; let bestScore = 0;
+  for (const sentence of sentences.slice(0, 60)) {
+    const lc = sentence.toLowerCase();
+    const score = keywords.filter((k) => lc.includes(k)).length;
+    if (score > bestScore) { bestScore = score; best = sentence; }
+  }
+  const snippet = best || content.slice(0, 180);
+  return snippet.length > 180 ? snippet.slice(0, 177) + "…" : snippet;
+}
+
+const THEME_ACTIONS: Array<{ keywords: string[]; action: string }> = [
+  { keywords: ["fund","funding","grant","investment","capital","finance","loan","investor"], action: "Review funding sources from your connected integrations and identify matching eligibility criteria." },
+  { keywords: ["market","customer","demand","consumer","buyer","audience","segment","sales"], action: "Cross-reference market data from your integrations with your brainstorm content to validate assumptions." },
+  { keywords: ["community","partner","network","collaboration","stakeholder","alliance","coalition"], action: "Use connected sources to identify community partners and potential collaborators." },
+  { keywords: ["impact","social","environment","sustainability","change","development","wellbeing"], action: "Map impact metrics from your integration sources against your stated goals." },
+  { keywords: ["strategy","plan","roadmap","goal","objective","vision","mission","direction"], action: "Align strategic content from your integrations with your core brainstorm direction." },
+  { keywords: ["technology","digital","platform","software","data","system","tool","innovation"], action: "Evaluate technology resources from your connected integrations for fit with your approach." },
+  { keywords: ["training","learn","skill","capacity","education","knowledge","course","programme"], action: "Source learning and capacity-building materials from your connected integrations." },
+  { keywords: ["policy","regulation","government","law","compliance","legal","governance","standard"], action: "Review regulatory and policy content from integrations to identify compliance requirements." },
+  { keywords: ["health","wellbeing","mental","physical","care","support","clinic","medical"], action: "Connect health and wellbeing resources from your integrations to your community focus." },
+  { keywords: ["youth","young","student","graduate","intern","future","generation","next"], action: "Identify youth-facing programmes and resources from your connected integrations." },
+];
+
+function deriveActions(keywords: Array<{ word: string; count: number }>): string[] {
+  const words = keywords.map((k) => k.word);
+  const matched = new Set<string>();
+  const actions: string[] = [];
+  for (const theme of THEME_ACTIONS) {
+    const hits = theme.keywords.filter((k) => words.some((w) => w.includes(k) || k.includes(w)));
+    if (hits.length >= 1 && !matched.has(theme.action)) {
+      matched.add(theme.action);
+      actions.push(theme.action);
+      if (actions.length >= 4) break;
+    }
+  }
+  return actions;
+}
+
+function MatchedResourcesBody() {
+  const { brainstormText, inventoryFiles, addToInventory } = useWorkspace();
+
+  const integrationItems = inventoryFiles.filter(
+    (f) => f.categoryId === "integration" && f.content && f.content.length > 50
+  );
+
+  if (!brainstormText.trim()) {
+    return (
+      <p className="text-[11px] text-gray-400 leading-relaxed">
+        Add files or notes in the Brainstorm panel — matched resources from your integrations will appear here automatically.
+      </p>
+    );
+  }
+
+  if (integrationItems.length === 0) {
+    return (
+      <p className="text-[11px] text-gray-400 leading-relaxed">
+        Connect a URL or API in the Integrations panel — this card will automatically match that content against your brainstorm.
+      </p>
+    );
+  }
+
+  const keywords = extractKeywords(brainstormText, 25);
+  const keywordWords = keywords.map((k) => k.word);
+  const actions = deriveActions(keywords);
+
+  const scored = integrationItems
+    .map((item) => ({ item, score: scoreItem(item, keywords) }))
+    .filter((r) => r.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 6);
+
+  // Save full content of matched items to Inventory (deduplicated)
+  useEffect(() => {
+    for (const { item } of scored) {
+      const inventoryId = `matched-rec-${item.id}`;
+      addToInventory({
+        id: inventoryId,
+        categoryId: "matched",
+        name: `Matched: ${item.name}`,
+        mimeType: "text/plain",
+        size: item.content?.length ?? 0,
+        content: item.content,
+        dataUrl: null,
+        blobUrl: null,
+        status: "ready",
+        wordCount: item.wordCount,
+        charCount: item.charCount,
+      });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brainstormText, integrationItems.length]);
+
+  if (scored.length === 0) {
+    return (
+      <p className="text-[11px] text-gray-400 leading-relaxed">
+        No strong keyword overlap found yet. Add more content to the Brainstorm panel or connect more integrations.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Matched resources — summary view */}
+      <div>
+        <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+          {scored.length} Matched Source{scored.length !== 1 ? "s" : ""} · full content saved to Inventory
+        </p>
+        <div className="space-y-2">
+          {scored.map(({ item, score }) => {
+            const snippet = getBestSnippet(item.content ?? "", keywordWords);
+            const maxScore = scored[0].score;
+            const pct = Math.round((score / maxScore) * 100);
+            return (
+              <div key={item.id} className="border border-gray-200 rounded-lg p-2.5 bg-gray-50 space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Link size={10} className="text-[#8dc63f] shrink-0" />
+                    <span className="text-[11px] font-semibold text-gray-800 truncate">{item.name}</span>
+                  </div>
+                  <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-[#e8f5d0] text-[#4a7a10] leading-none">
+                    {pct}% match
+                  </span>
+                </div>
+                {snippet && (
+                  <p className="text-[10px] text-gray-500 leading-relaxed line-clamp-2">{snippet}</p>
+                )}
+                <p className="text-[9px] text-gray-300 italic">Full content → Inventory</p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Derived actions */}
+      {actions.length > 0 && (
+        <div>
+          <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Recommended Actions</p>
+          <ol className="space-y-2">
+            {actions.map((action, i) => (
+              <li key={i} className="flex gap-2">
+                <span className="text-[10px] font-bold text-[#6aaa1e] shrink-0 mt-0.5">{i + 1}.</span>
+                <p className="text-[11px] text-gray-700 leading-relaxed">{action}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {/* Top keywords */}
+      <div>
+        <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Key themes detected</p>
+        <div className="flex flex-wrap gap-1">
+          {keywords.slice(0, 12).map(({ word, count }) => (
+            <span key={word} className="px-1.5 py-0.5 text-[9px] bg-gray-100 text-gray-500 rounded font-medium">
+              {word} <span className="text-gray-300">×{count}</span>
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export interface RecommendationOption {
   id: string;
   label: string;
@@ -178,15 +387,16 @@ export interface RecommendationOption {
 }
 
 export const RECOMMENDATION_OPTIONS: RecommendationOption[] = [
-  { id: "generate",      label: "Generate Insights",        content: "Analyse your workspace content through cultural frameworks and surface actionable intelligence." },
-  { id: "quick-wins",    label: "Quick Wins",               content: "High-impact, low-effort actions you can act on immediately." },
-  { id: "strategic",     label: "Strategic Moves",          content: "Longer-horizon decisions that reshape your competitive position." },
-  { id: "priority",      label: "Priority Actions",         content: "The most important next steps ranked by impact." },
-  { id: "next-steps",    label: "Next Steps",               content: "A clear, sequential list of what happens after this session." },
-  { id: "roadmap",       label: "Roadmap Items",            content: "Initiatives to add to your product or strategic roadmap." },
-  { id: "launch-plan",   label: "Launch Plan",              content: "A phased plan for bringing your idea, product, or initiative to market." },
-  { id: "org-structure", label: "Organizational Structure", content: "How your information should be sorted and structured — personalized to how you think and work." },
-  { id: "geo-support",   label: "Regional Support",         content: "Support organisations and funding sources specific to your location." },
+  { id: "matched-resources", label: "Matched Resources",      content: "Algorithmically matches your brainstorm content against connected integrations and surfaces relevant sources and actions." },
+  { id: "generate",          label: "Generate Insights",      content: "Analyse your workspace content through cultural frameworks and surface actionable intelligence." },
+  { id: "quick-wins",        label: "Quick Wins",             content: "High-impact, low-effort actions you can act on immediately." },
+  { id: "strategic",         label: "Strategic Moves",        content: "Longer-horizon decisions that reshape your competitive position." },
+  { id: "priority",          label: "Priority Actions",       content: "The most important next steps ranked by impact." },
+  { id: "next-steps",        label: "Next Steps",             content: "A clear, sequential list of what happens after this session." },
+  { id: "roadmap",           label: "Roadmap Items",          content: "Initiatives to add to your product or strategic roadmap." },
+  { id: "launch-plan",       label: "Launch Plan",            content: "A phased plan for bringing your idea, product, or initiative to market." },
+  { id: "org-structure",     label: "Organizational Structure", content: "How your information should be sorted and structured — personalized to how you think and work." },
+  { id: "geo-support",       label: "Regional Support",       content: "Support organisations and funding sources specific to your location." },
 ];
 
 // ── Org-structure body — fully algorithmic ─────────────────────────────────────
@@ -614,6 +824,8 @@ export function RecommendationsAccordionCard({
         <div className="border-t border-gray-100 px-3 pb-3 pt-2">
           {option.id === "generate"
             ? <GenerateInsightsBody />
+            : option.id === "matched-resources"
+            ? <MatchedResourcesBody />
             : <CardBody optionId={option.id} description={option.content} />}
         </div>
       )}
