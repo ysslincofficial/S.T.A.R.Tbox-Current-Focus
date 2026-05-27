@@ -169,8 +169,9 @@ const STREAM_META: Record<string, { label: string; icon: string }> = {
   "competitor-analysis":{ label: "Competitor Analysis",  icon: "🏆" },
   "pricing-strategy":   { label: "Pricing Strategy",     icon: "💲" },
   "demand-signals":     { label: "Demand Signals",       icon: "📈" },
-  "inventory-all":      { label: "Inventory",            icon: "📦" },
-  "inventory-org":      { label: "Inventory Structure",  icon: "🗂️" },
+  "inventory-all":         { label: "Inventory",                icon: "📦" },
+  "inventory-org":         { label: "Inventory Structure",      icon: "🗂️" },
+  "algo-recommendations":  { label: "Recommendation Themes",    icon: "🎯" },
 };
 
 function IntelligenceCard({ isExpanded, onToggle, onRemove }: { isExpanded: boolean; onToggle: () => void; onRemove: () => void }) {

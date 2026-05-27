@@ -142,6 +142,30 @@ function PipelineBridge() {
     }
   }, [brainstormText, setIntegrationText]);
 
+  // 1f. Recommendations panel — surface top keyword themes cross-panel
+  useEffect(() => {
+    if (!brainstormText.trim()) { setIntegrationText("algo-recommendations", ""); return; }
+    const lower = brainstormText.toLowerCase();
+    const CLUSTERS = [
+      ["Funding & Finance",       ["fund","grant","investment","capital","finance","loan","revenue"]],
+      ["Market & Customers",      ["market","customer","demand","consumer","buyer","audience","sales"]],
+      ["Community & Partnership", ["community","partner","network","collaboration","stakeholder","alliance"]],
+      ["Impact & Sustainability", ["impact","social","environment","sustain","development","wellbeing"]],
+      ["Strategy & Direction",    ["strategy","plan","roadmap","goal","objective","vision","mission"]],
+      ["Technology & Innovation", ["technology","digital","platform","software","data","innovation"]],
+      ["Learning & Capacity",     ["training","learn","skill","capacity","education","knowledge"]],
+      ["Governance & Compliance", ["policy","regulation","government","law","compliance","governance"]],
+    ] as const;
+    const hits = CLUSTERS
+      .map(([theme, kws]) => ({ theme, count: kws.filter((k) => lower.includes(k)).length }))
+      .filter(({ count }) => count > 0)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 4);
+    if (hits.length > 0) {
+      setIntegrationText("algo-recommendations", `Top themes: ${hits.map((h) => h.theme).join(", ")}`);
+    }
+  }, [brainstormText, setIntegrationText]);
+
   // ══════════════════════════════════════════════════════════════════════════════
   // LAYER 2 — AI only. Nothing below here runs until Submit is pressed.
   // ══════════════════════════════════════════════════════════════════════════════

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { ChevronDown, ChevronRight, X, Check, MapPin, AlertCircle, Zap, Link, ExternalLink } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 import type { InventorySortMode, InsightCard, IngestedFile } from "./WorkspaceContext";
@@ -583,6 +583,151 @@ function EmptyPipelineNote({ description }: { description: string }) {
   );
 }
 
+// ── Algorithmic recommendation engine (no AI, fires on content change) ────────
+
+const THEME_CLUSTERS: Array<{ theme: string; keys: string[] }> = [
+  { theme: "Funding & Finance",       keys: ["fund","grant","investment","capital","finance","loan","investor","revenue","budget"] },
+  { theme: "Market & Customers",      keys: ["market","customer","demand","consumer","buyer","audience","segment","sales","growth"] },
+  { theme: "Community & Partnership", keys: ["community","partner","network","collaborat","stakeholder","alliance","coalition","trust"] },
+  { theme: "Impact & Sustainability", keys: ["impact","social","environment","sustain","development","wellbeing","ecolog","regenerat"] },
+  { theme: "Strategy & Direction",    keys: ["strategy","plan","roadmap","goal","objective","vision","mission","framework","model"] },
+  { theme: "Technology & Innovation", keys: ["technolog","digital","platform","software","data","system","tool","innovation","automat"] },
+  { theme: "Learning & Capacity",     keys: ["training","learn","skill","capacity","education","knowledge","course","programme"] },
+  { theme: "Governance & Compliance", keys: ["policy","regulat","government","law","compliance","legal","governance","standard","risk"] },
+];
+
+function deriveAlgoRecs(text: string): Array<{ theme: string; action: string; weight: number }> {
+  const lower = text.toLowerCase();
+  const results: Array<{ theme: string; action: string; weight: number }> = [];
+  for (const cluster of THEME_CLUSTERS) {
+    const weight = cluster.keys.filter((k) => lower.includes(k)).length;
+    if (weight === 0) continue;
+    const matched = THEME_ACTIONS.find((ta) =>
+      ta.keywords.some((k) => cluster.keys.some((ck) => ck.includes(k) || k.includes(ck)))
+    );
+    const action = matched?.action
+      ?? `Review ${cluster.theme.toLowerCase()} priorities from your workspace content.`;
+    results.push({ theme: cluster.theme, action, weight });
+  }
+  return results.sort((a, b) => b.weight - a.weight);
+}
+
+function AlgoCardBody({ optionId }: { optionId: string }) {
+  const { brainstormText } = useWorkspace();
+  const recs = useMemo(() => deriveAlgoRecs(brainstormText), [brainstormText]);
+
+  const note = (
+    <p className="text-[9px] text-[#6aaa1e] italic mb-2 leading-relaxed">
+      ⚡ Algorithmic preview — press <span className="font-semibold">Submit</span> for AI-powered insights
+    </p>
+  );
+
+  if (!brainstormText.trim()) {
+    return <p className="text-[11px] text-gray-400 italic leading-relaxed">Add content in Brainstorm — this card will populate immediately.</p>;
+  }
+  if (recs.length === 0) {
+    return <p className="text-[11px] text-gray-400 italic leading-relaxed">Add more specific content — themes and recommendations will appear automatically.</p>;
+  }
+
+  if (optionId === "quick-wins" || optionId === "next-steps") {
+    return (
+      <div className="space-y-1">
+        {note}
+        <ol className="space-y-1.5">
+          {recs.slice(0, 5).map(({ action }, i) => (
+            <li key={i} className="flex gap-2">
+              <span className="text-[10px] font-bold text-[#6aaa1e] shrink-0 mt-0.5">{i + 1}.</span>
+              <p className="text-[11px] text-gray-700 leading-relaxed">{action}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    );
+  }
+
+  if (optionId === "strategic") {
+    return (
+      <div className="space-y-2">
+        {note}
+        {recs.slice(0, 5).map(({ theme, action }) => (
+          <div key={theme} className="border-l-2 border-gray-200 pl-2.5">
+            <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-0.5">{theme}</p>
+            <p className="text-[11px] text-gray-700 leading-relaxed">{action}</p>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (optionId === "priority") {
+    return (
+      <div className="space-y-1.5">
+        {note}
+        {recs.map(({ theme, action }, i) => (
+          <div key={theme} className="flex items-start gap-2 p-2 rounded bg-gray-50">
+            <span className="text-[10px] font-bold text-gray-400 shrink-0 w-4 text-right mt-0.5">{i + 1}</span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold text-gray-800 leading-snug">{theme}</p>
+              <p className="text-[10px] text-gray-500 leading-snug mt-0.5">{action}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (optionId === "roadmap") {
+    return (
+      <div className="space-y-2">
+        {note}
+        {recs.slice(0, 5).map(({ theme, action }) => (
+          <div key={theme} className="border border-gray-200 rounded px-2.5 py-2">
+            <p className="text-[11px] font-semibold text-gray-800 leading-snug">{theme}</p>
+            <p className="text-[10px] text-gray-500 mt-0.5 leading-snug">{action}</p>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (optionId === "launch-plan") {
+    const third = Math.ceil(recs.length / 3);
+    const phases = [
+      { label: "Phase 1 — Discover", color: "#6366f1", items: recs.slice(0, third) },
+      { label: "Phase 2 — Build",    color: "#8dc63f", items: recs.slice(third, third * 2) },
+      { label: "Phase 3 — Scale",    color: "#f59e0b", items: recs.slice(third * 2) },
+    ];
+    return (
+      <div className="space-y-3">
+        {note}
+        {phases.map((phase) => (
+          <div key={phase.label}>
+            <div className="flex items-center gap-1.5 mb-1.5">
+              <div className="h-px flex-1" style={{ backgroundColor: phase.color + "40" }} />
+              <span className="text-[9px] font-bold uppercase tracking-wider" style={{ color: phase.color }}>{phase.label}</span>
+              <div className="h-px flex-1" style={{ backgroundColor: phase.color + "40" }} />
+            </div>
+            {phase.items.length === 0 && <p className="text-[10px] text-gray-300 text-center italic">—</p>}
+            <div className="space-y-1">
+              {phase.items.map(({ theme, action }, i) => (
+                <div key={theme} className="flex gap-2 items-start p-1.5 rounded" style={{ backgroundColor: phase.color + "08" }}>
+                  <span className="text-[9px] font-bold shrink-0 mt-0.5" style={{ color: phase.color }}>{i + 1}.</span>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold text-gray-800 leading-snug">{theme}</p>
+                    <p className="text-[9px] text-gray-400 mt-0.5 leading-snug">{action}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return null;
+}
+
 // ── Geo support lookup ─────────────────────────────────────────────────────────
 
 const GEO_SUPPORT: Record<string, { region: string; focus: string; orgs: string[] }> = {
@@ -733,7 +878,7 @@ function CardBody({ optionId, description }: { optionId: string; description: st
   }, [optionId, insightCards, ecosystemScores, setTopPriorityLens]);
 
   if (!insightCards.length) {
-    return <EmptyPipelineNote description={description} />;
+    return <AlgoCardBody optionId={optionId} />;
   }
 
   if (optionId === "quick-wins") {
