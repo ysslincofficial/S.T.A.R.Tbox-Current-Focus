@@ -76,17 +76,46 @@ function fileTypeIcon(mimeType: string): React.ReactNode {
   return <File size={11} className="text-gray-400 shrink-0" />;
 }
 
+// ── Snippet extractor for search results ──────────────────────────────────────
+
+function getMatchSnippet(content: string, query: string): string | null {
+  if (!query.trim() || !content) return null;
+  const lc = content.toLowerCase();
+  const idx = lc.indexOf(query.toLowerCase().trim());
+  if (idx === -1) return null;
+  const start = Math.max(0, idx - 60);
+  const end = Math.min(content.length, idx + query.length + 120);
+  const snippet = content.slice(start, end).replace(/\s+/g, " ").trim();
+  return (start > 0 ? "…" : "") + snippet + (end < content.length ? "…" : "");
+}
+
+function HighlightedSnippet({ text, query }: { text: string; query: string }) {
+  if (!query.trim()) return <span>{text}</span>;
+  const parts = text.split(new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi"));
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.toLowerCase() === query.toLowerCase().trim()
+          ? <mark key={i} className="bg-yellow-200 text-yellow-900 rounded px-0.5">{part}</mark>
+          : <span key={i}>{part}</span>
+      )}
+    </>
+  );
+}
+
 // ── Individual item accordion card ────────────────────────────────────────────
 
 function InventoryItemCard({
-  item, isExpanded, onToggle, onRemove,
+  item, isExpanded, onToggle, onRemove, searchQuery,
 }: {
   item: AnyItem;
   isExpanded: boolean;
   onToggle: () => void;
   onRemove: () => void;
+  searchQuery?: string;
 }) {
   const date = new Date(item.addedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const snippet = searchQuery ? getMatchSnippet(item.file?.content ?? "", searchQuery) : null;
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden mb-2 bg-white shadow-sm">
@@ -126,6 +155,15 @@ function InventoryItemCard({
           <X size={12} />
         </button>
       </div>
+
+      {/* Inline snippet — shown when searching and not expanded */}
+      {!isExpanded && snippet && (
+        <div className="px-3 pb-2 -mt-0.5">
+          <p className="text-[10px] text-gray-500 leading-relaxed line-clamp-2">
+            <HighlightedSnippet text={snippet} query={searchQuery!} />
+          </p>
+        </div>
+      )}
 
       {/* Expanded body */}
       {isExpanded && (
@@ -184,7 +222,7 @@ function InventoryItemCard({
 
 // ── Main exported content component ───────────────────────────────────────────
 
-export function InventoryContent({ sort }: { sort: SortMode }) {
+export function InventoryContent({ sort, searchQuery = "" }: { sort: SortMode; searchQuery?: string }) {
   const { inventoryFiles, removeFromInventory, integrationTexts, setIntegrationText } = useWorkspace();
 
   const [marketplaceItems, setMarketplaceItems] = useState<AnyItem[]>([]);
@@ -231,6 +269,17 @@ export function InventoryContent({ sort }: { sort: SortMode }) {
 
   const sorted = sortItems(allItems, sort);
 
+  const filtered = searchQuery.trim()
+    ? sorted.filter((item) => {
+        const q = searchQuery.toLowerCase();
+        return (
+          item.name.toLowerCase().includes(q) ||
+          item.tags.toLowerCase().includes(q) ||
+          (item.file?.content ?? "").toLowerCase().includes(q)
+        );
+      })
+    : sorted;
+
   const removeItem = useCallback((item: AnyItem) => {
     if (item.source === "brainstorm") {
       removeFromInventory(item.id.replace(/^bs-/, ""));
@@ -249,22 +298,34 @@ export function InventoryContent({ sort }: { sort: SortMode }) {
   }, []);
 
   return (
-    <div className={sorted.length === 0 ? "h-full flex flex-col" : "p-3"}>
-      {sorted.length === 0 ? (
+    <div className={filtered.length === 0 ? "h-full flex flex-col" : "p-3"}>
+      {filtered.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
-          <p className="text-sm font-bold text-black mb-1.5">Inventory</p>
-          <p className="text-[11px] text-black leading-relaxed max-w-[220px]">
-            Everything from your workspace — files, notes, insights, and frameworks — collected here as individual cards you can browse and expand.
-          </p>
+          {searchQuery.trim() ? (
+            <>
+              <p className="text-sm font-bold text-black mb-1.5">No results</p>
+              <p className="text-[11px] text-gray-400 leading-relaxed max-w-[220px]">
+                No items match "<span className="font-medium text-gray-600">{searchQuery}</span>" — try a different term.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-bold text-black mb-1.5">Inventory</p>
+              <p className="text-[11px] text-black leading-relaxed max-w-[220px]">
+                Everything from your workspace — files, notes, insights, and frameworks — collected here as individual cards you can browse and expand.
+              </p>
+            </>
+          )}
         </div>
       ) : (
-        sorted.map((item) => (
+        filtered.map((item) => (
           <InventoryItemCard
             key={item.id}
             item={item}
             isExpanded={expandedIds.has(item.id)}
             onToggle={() => toggleExpand(item.id)}
             onRemove={() => removeItem(item)}
+            searchQuery={searchQuery}
           />
         ))
       )}

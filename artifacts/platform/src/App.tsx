@@ -291,6 +291,7 @@ function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove,
 function ToolWindow({
   panel, tool, onClose, onToggleOptions,
   onCheckItem, onToggleCard, onRemoveCard, onSetInventorySort,
+  searchQuery,
 }: {
   panel: PanelState;
   tool: (typeof TOOLS)[0];
@@ -300,6 +301,7 @@ function ToolWindow({
   onToggleCard: (id: string) => void;
   onRemoveCard: (id: string) => void;
   onSetInventorySort: (s: SortMode) => void;
+  searchQuery?: string;
 }) {
   const { activeFrameworkIds, toggleFrameworkFilter } = useWorkspace();
   const Icon = tool.icon;
@@ -363,7 +365,7 @@ function ToolWindow({
       {/* Window body */}
       <div className="flex-1 overflow-y-auto bg-white">
         {isInventory ? (
-          <InventoryContent sort={panel.inventorySort ?? "alpha"} />
+          <InventoryContent sort={panel.inventorySort ?? "alpha"} searchQuery={searchQuery} />
         ) : activeOptions.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full px-6 text-center">
             <p className="text-sm font-semibold text-gray-600 mb-1">{tool.name}</p>
@@ -510,6 +512,9 @@ export default function App() {
 function AppInner() {
   const [openPanels, setOpenPanels] = useState<PanelState[]>([]);
   const [globalAutoIntegrate, setGlobalAutoIntegrate] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const { location, setLocation, triggerSubmit } = useWorkspace();
 
 
@@ -653,9 +658,36 @@ function AppInner() {
                 className="w-32 bg-transparent outline-none text-gray-700 placeholder-gray-400 disabled:placeholder-gray-300"
               />
             </div>
-            <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 bg-[#f0f8e8] text-gray-600">
-              <Search size={11} /> Search
-            </button>
+            {searchOpen ? (
+              <div className="flex items-center gap-1 px-2 py-1 text-xs border border-[#8dc63f] rounded bg-white">
+                <Search size={11} className="text-[#8dc63f] shrink-0" />
+                <input
+                  ref={searchInputRef}
+                  autoFocus
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Escape") { setSearchOpen(false); setSearchQuery(""); } }}
+                  placeholder="Search inventory…"
+                  className="w-36 bg-transparent outline-none text-gray-700 placeholder-gray-400"
+                />
+                {searchQuery && (
+                  <button onClick={() => setSearchQuery("")} className="text-gray-300 hover:text-gray-500">
+                    <X size={11} />
+                  </button>
+                )}
+                <button onClick={() => { setSearchOpen(false); setSearchQuery(""); }} className="text-gray-300 hover:text-gray-500 ml-0.5">
+                  <X size={11} />
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => { setSearchOpen(true); setTimeout(() => searchInputRef.current?.focus(), 50); }}
+                className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 bg-[#f0f8e8] text-gray-600"
+              >
+                <Search size={11} /> Search
+              </button>
+            )}
             <button
               onClick={() => {
                 enableAutoIntegrate();
@@ -727,6 +759,7 @@ function AppInner() {
                     onSetInventorySort={(s) =>
                       updatePanel(panel.toolName, (p) => ({ ...p, inventorySort: s }))
                     }
+                    searchQuery={searchQuery}
                   />
                 </div>
               );
