@@ -150,6 +150,13 @@ interface WorkspaceContextValue {
   // ── Submit gate ─────────────────────────────────────────────────────────────
   submitCount: number;
   triggerSubmit: () => void;
+  // ── Synthesis state (populated by PipelineBridge on Submit) ─────────────────
+  synthesisLoading: boolean;
+  setSynthesisLoading: (v: boolean) => void;
+  synthesisError: string | null;
+  setSynthesisError: (v: string | null) => void;
+  synthesisStream: string;
+  setSynthesisStream: (update: string | ((prev: string) => string)) => void;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue>({
@@ -197,6 +204,12 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   newSession: async () => {},
   submitCount: 0,
   triggerSubmit: () => {},
+  synthesisLoading: false,
+  setSynthesisLoading: () => {},
+  synthesisError: null,
+  setSynthesisError: () => {},
+  synthesisStream: "",
+  setSynthesisStream: () => {},
 });
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
@@ -379,6 +392,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // ── Submit gate ──────────────────────────────────────────────────────────────
   const [submitCount, setSubmitCount] = useState(0);
   const triggerSubmit = useCallback(() => setSubmitCount((c) => c + 1), []);
+
+  // ── Synthesis state — written by PipelineBridge, read by display panels ──────
+  const [synthesisLoading, setSynthesisLoading] = useState(false);
+  const [synthesisError, setSynthesisError] = useState<string | null>(null);
+  const [synthesisStream, setSynthesisStream] = useState("");
 
   // ── Start a fresh session (clears current workspace) ────────────────────────
   const newSession = useCallback(async () => {
@@ -670,6 +688,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       designSignal, setDesignSignal,
       sessionId, newSession,
       submitCount, triggerSubmit,
+      synthesisLoading, setSynthesisLoading,
+      synthesisError, setSynthesisError,
+      synthesisStream, setSynthesisStream,
     }}>
       {children}
     </WorkspaceContext.Provider>
