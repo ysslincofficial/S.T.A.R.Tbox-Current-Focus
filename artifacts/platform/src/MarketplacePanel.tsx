@@ -25,10 +25,58 @@ interface Listing {
 
 // ── Algorithmic suggestions — derived from insightCards + ecosystemScores ──────
 
+// ── Pre-AI keyword extraction for marketplace signals ─────────────────────────
+
+function extractAlgoSuggestions(
+  brainstormText: string,
+  mode: "buy" | "sell",
+  designSignal: string | null,
+): Array<{ title: string; description: string; price: string }> {
+  if (!brainstormText.trim()) return [];
+  const text = brainstormText.toLowerCase();
+  const designLabel = designSignal
+    ? ` · ${designSignal.charAt(0).toUpperCase() + designSignal.slice(1)} lens`
+    : "";
+
+  const CAPABILITY_KW = ["offer","provide","deliver","teach","consult","support","facilitate","mentor","publish","license","produce","build","create","design","develop"];
+  const NEED_KW       = ["need","require","looking for","seeking","want","acquire","hire","access","source","partner","invest","procure","integrate","connect"];
+
+  if (mode === "sell") {
+    const hits = CAPABILITY_KW.filter((kw) => text.includes(kw));
+    if (!hits.length) return [];
+    return hits.slice(0, 3).map((kw) => ({
+      title: `${kw.charAt(0).toUpperCase() + kw.slice(1)} capability`,
+      description: `Identified from your content${designLabel}`,
+      price: "Contact for pricing",
+    }));
+  } else {
+    const hits = NEED_KW.filter((kw) => text.includes(kw));
+    if (!hits.length) return [];
+    return hits.slice(0, 3).map((kw) => ({
+      title: `${kw.charAt(0).toUpperCase() + kw.slice(1)} requirement`,
+      description: `Identified from your content${designLabel}`,
+      price: "Research required",
+    }));
+  }
+}
+
 function useMarketplaceSuggest(mode: "buy" | "sell") {
-  const { insightCards, ecosystemScores, designSignal, setIntegrationText } = useWorkspace();
+  const { brainstormText, insightCards, ecosystemScores, designSignal, setIntegrationText } = useWorkspace();
   const [suggestions, setSuggestions] = useState<Array<{ title: string; description: string; price: string }>>([]);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Layer 1: Algorithmic suggestions from brainstorm keywords (no AI)
+  useEffect(() => {
+    if (insightCards.length > 0) return; // AI results take over after Submit
+    const result = extractAlgoSuggestions(brainstormText, mode, designSignal);
+    setSuggestions(result);
+    if (result.length) {
+      const text = result.map((s) => `${s.title}: ${s.description}`).join("\n");
+      setIntegrationText(`algo-marketplace-${mode}`, `Pre-analysis ${mode} signals:\n${text}`);
+    } else {
+      setIntegrationText(`algo-marketplace-${mode}`, "");
+    }
+  }, [brainstormText, mode, designSignal, insightCards.length, setIntegrationText]);
 
   const generate = useCallback(() => {
     if (!insightCards.length) return;

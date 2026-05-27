@@ -522,10 +522,8 @@ export function FrameworkAccordionCard({
       if (suggestedIds.length > 0) {
         setAiSuggestedIds(suggestedIds);
         setAiRationale(rationale);
-        setActiveFrameworkIds([
-          ...activeFiltersRef.current.filter((id) => !region.frameworks.some((f) => f.id === id)),
-          ...suggestedIds,
-        ]);
+        // Note: setActiveFrameworkIds is handled globally by PipelineBridge
+        // so we only update local display state here
       }
     }, 400);
 

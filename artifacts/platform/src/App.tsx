@@ -5,7 +5,7 @@ import {
   RefreshCw, MapPin, Search, Send,
   ChevronDown, ChevronRight, X, GripVertical, Zap,
 } from "lucide-react";
-import { FrameworkAccordionCard, FRAMEWORK_REGIONS } from "./FrameworkPanel";
+import { FrameworkAccordionCard, FRAMEWORK_REGIONS, FRAMEWORK_KEYWORDS } from "./FrameworkPanel";
 import { BrainstormAccordionCard, BRAINSTORM_CATEGORIES } from "./BrainstormPanel";
 import { IntegrationAccordionCard, INTEGRATION_OPTIONS } from "./IntegrationsPanel";
 import { EcosystemAccordionCard, ECOSYSTEM_CARDS } from "./EcosystemPanel";
@@ -16,36 +16,162 @@ import { InventoryContent, INVENTORY_OPTIONS, type SortMode } from "./InventoryP
 import { IdentityAccordionCard, IDENTITY_OPTIONS } from "./IdentityPanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 
-// ── Pipeline Bridge — wires Synthesize → Ecosystem → Recommendations ──────────
+// ── Keyword tables for algorithmic panel connections (no AI) ──────────────────
+
+const ECOSYSTEM_DOMAIN_KW: Record<string, string[]> = {
+  business:   ["market","revenue","customer","profit","sales","business","startup","investment","funding","product","service","pricing","competition","entrepreneur","venture","commercial","income","brand","growth","enterprise","trade","finance","capital","monetize"],
+  community:  ["community","stakeholder","partner","network","collaboration","social","people","group","collective","nonprofit","ngo","engagement","outreach","advocacy","volunteer","inclusion","diversity","coalition","movement","cooperative","solidarity","grassroots"],
+  cultural:   ["culture","tradition","heritage","identity","values","language","art","indigenous","spiritual","ritual","ceremony","custom","knowledge","worldview","narrative","story","philosophy","wisdom","practice","ethics","belief","meaning","symbol"],
+  ecological: ["environment","ecology","climate","sustainability","regenerative","biodiversity","nature","land","water","soil","carbon","energy","waste","ecosystem","conservation","green","circular","resource","species","habitat","earth","planet","resilience"],
+};
+
+const DESIGN_THEME_KW: Record<string, string[]> = {
+  "ecological":  ["environment","ecology","climate","nature","green","biodiversity","sustainability","land","water","regenerative","earth","organic","natural"],
+  "community":   ["community","people","social","ubuntu","collective","solidarity","partner","inclusive","diversity","stakeholder","grassroots","human"],
+  "cultural":    ["culture","heritage","tradition","indigenous","spiritual","ceremony","identity","values","language","art","ancient","ritual"],
+  "technology":  ["tech","digital","data","platform","software","innovation","ai","automation","analytics","system","algorithm","app","code"],
+  "enterprise":  ["business","revenue","market","growth","enterprise","finance","investment","commercial","profit","startup","venture","scale"],
+};
+
+const INTEGRATION_HINT_KW: Record<string, string[]> = {
+  "market data":    ["market","competitor","pricing","industry","benchmark","trend","sector"],
+  "social media":   ["social","community","audience","engagement","followers","brand","content","campaign"],
+  "financial data": ["revenue","finance","investment","funding","budget","cost","capital","grant"],
+  "geospatial":     ["location","region","geography","map","country","city","local","area"],
+  "research":       ["research","data","survey","report","study","analysis","insight","academic"],
+};
+
+const LENS_DOMAIN_MAP: Record<string, { domain: string; weight: number }[]> = {
+  "Systems Thinking":              [{ domain: "business",  weight: 3 }],
+  "Complexity Theory":             [{ domain: "business",  weight: 3 }],
+  "Ikigai":                        [{ domain: "business",  weight: 2 }, { domain: "cultural",   weight: 2 }],
+  "Ubuntu":                        [{ domain: "community", weight: 4 }],
+  "Feminist Economics":            [{ domain: "community", weight: 3 }],
+  "Appreciative Inquiry":          [{ domain: "community", weight: 3 }],
+  "Decolonial Analysis":           [{ domain: "community", weight: 2 }, { domain: "cultural",   weight: 2 }],
+  "Spiral Dynamics":               [{ domain: "cultural",  weight: 3 }],
+  "Confucian Ethics":              [{ domain: "cultural",  weight: 4 }],
+  "Cultural Dimensions (Hofstede)":[{ domain: "cultural",  weight: 3 }],
+  "Indigenous Knowledge Systems":  [{ domain: "cultural",  weight: 2 }, { domain: "ecological", weight: 3 }],
+  "Regenerative Design":           [{ domain: "ecological",weight: 4 }],
+};
+
+// ── Pipeline Bridge — always-mounted, two strict layers ────────────────────────
+// LAYER 1: Algorithm only — fires on brainstorm content change, zero AI.
+// LAYER 2: AI only — fires exclusively when Submit is pressed.
 
 function PipelineBridge() {
-  const { insightCards, ecosystemScores, setEcosystemScore, setTopPriorityLens } = useWorkspace();
+  const {
+    brainstormText, fullText, activeFrameworkIds,
+    insightCards, setInsightCards,
+    ecosystemScores, setEcosystemScore, setTopPriorityLens,
+    setActiveFrameworkIds, setDesignSignal, setInventorySortMode,
+    setIntegrationText, submitCount,
+    setSynthesisLoading, setSynthesisError, setSynthesisStream,
+  } = useWorkspace();
 
-  // Gap 1: Synthesize → Ecosystem — algorithmic lens-to-domain scoring
+  const lastSubmitRef = useRef(0);
+  const synthLoadingRef = useRef(false);
+
+  // ══════════════════════════════════════════════════════════════════════════════
+  // LAYER 1 — Pure algorithm. No AI. Fires when brainstorm content changes.
+  // ══════════════════════════════════════════════════════════════════════════════
+
+  // 1a. Framework panel — keyword → activeFrameworkIds
+  useEffect(() => {
+    if (!brainstormText.trim()) return;
+    const lower = brainstormText.toLowerCase();
+    const ids: string[] = [];
+    for (const region of FRAMEWORK_REGIONS) {
+      for (const fw of region.frameworks) {
+        const kws = FRAMEWORK_KEYWORDS[fw.id] ?? [fw.label.toLowerCase()];
+        if (kws.some((kw) => lower.includes(kw))) ids.push(fw.id);
+      }
+    }
+    if (ids.length > 0) setActiveFrameworkIds(ids.slice(0, 12));
+  }, [brainstormText, setActiveFrameworkIds]);
+
+  // 1b. Ecosystem panel — keyword density → domain scores (pre-AI baseline)
+  useEffect(() => {
+    if (insightCards.length > 0) return; // AI results take over after Submit
+    if (!brainstormText.trim()) return;
+    const text = brainstormText.toLowerCase();
+    Object.entries(ECOSYSTEM_DOMAIN_KW).forEach(([domain, kws]) => {
+      const hits = kws.filter((kw) => text.includes(kw)).length;
+      if (hits > 0) setEcosystemScore(domain, Math.min(4, 1 + (hits / kws.length) * 3));
+    });
+  }, [brainstormText, insightCards.length, setEcosystemScore]);
+
+  // 1c. Design panel — dominant theme → designSignal (also feeds Marketplace)
+  useEffect(() => {
+    if (!brainstormText.trim()) { setDesignSignal(null); return; }
+    const text = brainstormText.toLowerCase();
+    let best: { theme: string | null; count: number } = { theme: null, count: 0 };
+    Object.entries(DESIGN_THEME_KW).forEach(([theme, kws]) => {
+      const count = kws.filter((kw) => text.includes(kw)).length;
+      if (count > best.count) best = { theme, count };
+    });
+    setDesignSignal(best.theme);
+  }, [brainstormText, setDesignSignal]);
+
+  // 1d. Inventory panel — content structure → sort mode
+  useEffect(() => {
+    if (!brainstormText.trim()) return;
+    const dateRx = /\b(january|february|march|april|may|june|july|august|september|october|november|december|q[1-4]|phase \d|timeline|schedule|roadmap|deadline|milestone|\b20\d{2}\b)\b/gi;
+    const dateHits = (brainstormText.match(dateRx) || []).length;
+    const text = brainstormText.toLowerCase();
+    const typeHits = ["document","image","video","audio","file","photo","report","pdf","csv","spreadsheet"].filter((t) => text.includes(t)).length;
+    if (dateHits >= 3) {
+      setInventorySortMode("date");
+    } else if (typeHits >= 3) {
+      setInventorySortMode("type");
+    } else {
+      setInventorySortMode("alpha");
+    }
+  }, [brainstormText, setInventorySortMode]);
+
+  // 1e. Integrations panel — surface relevant integration categories
+  useEffect(() => {
+    if (!brainstormText.trim()) { setIntegrationText("algo-integrations", ""); return; }
+    const text = brainstormText.toLowerCase();
+    const hints: string[] = [];
+    Object.entries(INTEGRATION_HINT_KW).forEach(([category, kws]) => {
+      if (kws.some((kw) => text.includes(kw))) hints.push(category);
+    });
+    if (hints.length > 0) {
+      setIntegrationText("algo-integrations", `Suggested integrations based on your content: ${hints.join(", ")}`);
+    }
+  }, [brainstormText, setIntegrationText]);
+
+  // 1f. Marketplace panel — pre-AI buy/sell signals from content keywords
+  useEffect(() => {
+    if (!brainstormText.trim()) {
+      setIntegrationText("algo-marketplace-buy", "");
+      setIntegrationText("algo-marketplace-sell", "");
+      return;
+    }
+    const text = brainstormText.toLowerCase();
+    const buyKws  = ["need","require","looking for","seeking","want to acquire","hire","access","source","partner with","invest in","procure","buy"];
+    const sellKws = ["offer","provide","deliver","teach","consult","support","sell","license","share","export","publish","mentor","facilitate"];
+    const buyHits  = buyKws.filter((kw) => text.includes(kw));
+    const sellHits = sellKws.filter((kw) => text.includes(kw));
+    if (buyHits.length > 0)  setIntegrationText("algo-marketplace-buy",  `Pre-analysis buy signals: ${buyHits.join(", ")}`);
+    if (sellHits.length > 0) setIntegrationText("algo-marketplace-sell", `Pre-analysis sell signals: ${sellHits.join(", ")}`);
+  }, [brainstormText, setIntegrationText]);
+
+  // ══════════════════════════════════════════════════════════════════════════════
+  // LAYER 2 — AI only. Nothing below here runs until Submit is pressed.
+  // ══════════════════════════════════════════════════════════════════════════════
+
+  // 2a. AI insight cards → ecosystem domain scores (replaces Layer 1b after Submit)
   useEffect(() => {
     if (!insightCards.length) return;
-    const LENS_DOMAIN: Record<string, { domain: string; weight: number }[]> = {
-      "Systems Thinking":               [{ domain: "business",  weight: 3 }],
-      "Complexity Theory":              [{ domain: "business",  weight: 3 }],
-      "Ikigai":                         [{ domain: "business",  weight: 2 }, { domain: "cultural",   weight: 2 }],
-      "Ubuntu":                         [{ domain: "community", weight: 4 }],
-      "Feminist Economics":             [{ domain: "community", weight: 3 }],
-      "Appreciative Inquiry":           [{ domain: "community", weight: 3 }],
-      "Decolonial Analysis":            [{ domain: "community", weight: 2 }, { domain: "cultural",   weight: 2 }],
-      "Spiral Dynamics":                [{ domain: "cultural",  weight: 3 }],
-      "Confucian Ethics":               [{ domain: "cultural",  weight: 4 }],
-      "Cultural Dimensions (Hofstede)":[{ domain: "cultural",  weight: 3 }],
-      "Indigenous Knowledge Systems":   [{ domain: "cultural",  weight: 2 }, { domain: "ecological", weight: 3 }],
-      "Regenerative Design":            [{ domain: "ecological",weight: 4 }],
-    };
     const totals: Record<string, { sum: number; count: number }> = {
-      business:   { sum: 0, count: 0 },
-      community:  { sum: 0, count: 0 },
-      cultural:   { sum: 0, count: 0 },
-      ecological: { sum: 0, count: 0 },
+      business: { sum: 0, count: 0 }, community: { sum: 0, count: 0 },
+      cultural:  { sum: 0, count: 0 }, ecological: { sum: 0, count: 0 },
     };
     insightCards.forEach((card) => {
-      (LENS_DOMAIN[card.lens] || []).forEach(({ domain, weight }) => {
+      (LENS_DOMAIN_MAP[card.lens] || []).forEach(({ domain, weight }) => {
         totals[domain].sum   += weight;
         totals[domain].count += 1;
       });
@@ -55,14 +181,14 @@ function PipelineBridge() {
     });
   }, [insightCards, setEcosystemScore]);
 
-  // Gap 2: topPriorityLens always current — not gated on which card is open
+  // 2b. topPriorityLens — always current, not gated on which card is open
   useEffect(() => {
     if (!insightCards.length) { setTopPriorityLens(null); return; }
     const biz = ecosystemScores.business   || 0;
     const com = ecosystemScores.community  || 0;
     const cul = ecosystemScores.cultural   || 0;
     const eco = ecosystemScores.ecological || 0;
-    const sc = (lens: string) => {
+    const score = (lens: string) => {
       const l = lens.toLowerCase();
       let s = 0;
       if (biz > 0 && (l.includes("system") || l.includes("complex") || l.includes("economics"))) s += biz;
@@ -71,9 +197,77 @@ function PipelineBridge() {
       if (eco > 0 && (l.includes("indigenous") || l.includes("regenerative") || l.includes("ecological"))) s += eco;
       return s;
     };
-    const top = [...insightCards].sort((a, b) => sc(b.lens) - sc(a.lens))[0];
+    const top = [...insightCards].sort((a, b) => score(b.lens) - score(a.lens))[0];
     setTopPriorityLens(top?.lens ?? null);
   }, [insightCards, ecosystemScores, setTopPriorityLens]);
+
+  // 2c. Submit → AI synthesis — fires ONLY when submitCount increments
+  useEffect(() => {
+    if (submitCount === 0 || submitCount === lastSubmitRef.current) return;
+    if (!fullText.trim() || synthLoadingRef.current) return;
+    lastSubmitRef.current = submitCount;
+
+    const getLabelForId = (id: string): string => {
+      for (const region of FRAMEWORK_REGIONS) {
+        const fw = region.frameworks.find((f) => f.id === id);
+        if (fw) return fw.label;
+      }
+      return id;
+    };
+
+    const frameworks = activeFrameworkIds.length > 0
+      ? activeFrameworkIds.slice(0, 6).map(getLabelForId)
+      : ["Systems Thinking"];
+
+    synthLoadingRef.current = true;
+    setSynthesisLoading(true);
+    setSynthesisError(null);
+    setSynthesisStream("");
+    setInsightCards([]);
+
+    (async () => {
+      try {
+        const response = await fetch("/api/synthesize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content: fullText.slice(0, 12000), frameworks }),
+        });
+
+        if (!response.ok || !response.body) {
+          setSynthesisError(`API error: ${response.status}`);
+        } else {
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const parts = buffer.split("\n\n");
+            buffer = parts.pop() ?? "";
+            for (const part of parts) {
+              if (!part.startsWith("data: ")) continue;
+              try {
+                const data = JSON.parse(part.slice(6));
+                if (data.chunk) setSynthesisStream((t) => t + data.chunk);
+                if (data.done && data.cards?.length) {
+                  setInsightCards(data.cards);
+                  setSynthesisStream("");
+                }
+                if (data.error) setSynthesisError(data.error);
+              } catch { /* ignore malformed SSE */ }
+            }
+          }
+        }
+      } catch (e) {
+        setSynthesisError(e instanceof Error ? e.message : String(e));
+      } finally {
+        synthLoadingRef.current = false;
+        setSynthesisLoading(false);
+        setSynthesisStream("");
+      }
+    })();
+  }, [submitCount, fullText, activeFrameworkIds, setInsightCards, setSynthesisLoading, setSynthesisError, setSynthesisStream]);
 
   return null;
 }

@@ -2,15 +2,6 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { ChevronDown, ChevronRight, X, Check, MapPin, AlertCircle, Zap, Link, ExternalLink } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 import type { InventorySortMode, InsightCard, IngestedFile } from "./WorkspaceContext";
-import { FRAMEWORK_REGIONS } from "./FrameworkPanel";
-
-function getLabelForId(id: string): string {
-  for (const region of FRAMEWORK_REGIONS) {
-    const fw = region.frameworks.find((f) => f.id === id);
-    if (fw) return fw.label;
-  }
-  return id;
-}
 
 function InsightCardView({ card }: { card: InsightCard }) {
   const [expanded, setExpanded] = useState(true);
@@ -51,118 +42,51 @@ function InsightCardView({ card }: { card: InsightCard }) {
 }
 
 function GenerateInsightsBody() {
-  const { fullText, activeFrameworkIds, setInsightCards, submitCount } = useWorkspace();
-  const [cards, setCards] = useState<InsightCard[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [streamText, setStreamText] = useState("");
-  const loadingRef = useRef(false);
-  const lastSubmitRef = useRef(0);
-
-  const runGenerate = useCallback(async () => {
-    if (!fullText.trim() || loadingRef.current) return;
-    loadingRef.current = true;
-    setLoading(true);
-    setCards([]);
-    setInsightCards([]);
-    setError(null);
-    setStreamText("");
-
-    const frameworks = activeFrameworkIds.length > 0
-      ? activeFrameworkIds.slice(0, 6).map(getLabelForId)
-      : ["Systems Thinking"];
-
-    try {
-      const response = await fetch("/api/synthesize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: fullText.slice(0, 12000), frameworks }),
-      });
-
-      if (!response.ok || !response.body) {
-        setError(`API error: ${response.status}`);
-      } else {
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const parts = buffer.split("\n\n");
-          buffer = parts.pop() ?? "";
-          for (const part of parts) {
-            if (!part.startsWith("data: ")) continue;
-            try {
-              const data = JSON.parse(part.slice(6));
-              if (data.chunk) setStreamText((t) => t + data.chunk);
-              if (data.done && data.cards?.length) {
-                const newCards = data.cards as InsightCard[];
-                setCards(newCards);
-                setInsightCards(newCards);
-                setStreamText("");
-              }
-              if (data.error) setError(data.error);
-            } catch {}
-          }
-        }
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      loadingRef.current = false;
-      setLoading(false);
-      setStreamText("");
-    }
-  }, [fullText, activeFrameworkIds, setInsightCards]);
-
-  useEffect(() => {
-    if (submitCount === 0 || submitCount === lastSubmitRef.current) return;
-    lastSubmitRef.current = submitCount;
-    runGenerate();
-  }, [submitCount, runGenerate]);
+  const {
+    fullText, insightCards,
+    synthesisLoading, synthesisError, synthesisStream,
+  } = useWorkspace();
 
   const hasContent = !!fullText.trim();
 
   return (
     <div className="space-y-2">
-      {!hasContent && !loading && (
+      {!hasContent && !synthesisLoading && (
         <p className="text-[11px] text-gray-400 italic leading-relaxed">
           Add files or notes in the Brainstorm panel, then press Submit to generate insights.
         </p>
       )}
-      {hasContent && !loading && cards.length === 0 && !error && (
+      {hasContent && !synthesisLoading && insightCards.length === 0 && !synthesisError && (
         <p className="text-[11px] text-gray-400 italic leading-relaxed">
           Press <span className="font-semibold text-[#4a8a10]">Submit</span> in the workspace header to run AI synthesis.
         </p>
       )}
 
-      {error && (
+      {synthesisError && (
         <div className="flex items-start gap-1.5 p-2 bg-red-50 rounded-md">
           <AlertCircle size={12} className="text-red-400 shrink-0 mt-0.5" />
-          <p className="text-[11px] text-red-600 leading-relaxed">{error}</p>
+          <p className="text-[11px] text-red-600 leading-relaxed">{synthesisError}</p>
         </div>
       )}
 
-      {loading && (
+      {synthesisLoading && (
         <div className="p-2 bg-gray-50 rounded-md">
           <div className="flex items-center gap-1.5 mb-1">
             <Zap size={10} className="text-[#8dc63f] animate-pulse" />
             <p className="text-[10px] font-medium text-gray-500">Synthesising…</p>
           </div>
-          {streamText && (
-            <p className="text-[10px] text-gray-400 font-mono leading-relaxed line-clamp-3">{streamText}</p>
+          {synthesisStream && (
+            <p className="text-[10px] text-gray-400 font-mono leading-relaxed line-clamp-3">{synthesisStream}</p>
           )}
         </div>
       )}
 
-      {cards.length > 0 && (
+      {insightCards.length > 0 && (
         <div>
           <p className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
-            {cards.length} Insight{cards.length !== 1 ? "s" : ""}
+            {insightCards.length} Insight{insightCards.length !== 1 ? "s" : ""}
           </p>
-          {cards.map((card) => (
+          {insightCards.map((card) => (
             <InsightCardView key={card.id} card={card} />
           ))}
         </div>
