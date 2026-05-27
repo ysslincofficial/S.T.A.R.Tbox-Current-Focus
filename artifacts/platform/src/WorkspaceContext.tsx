@@ -14,7 +14,7 @@ export interface IngestedFile {
   charCount: number;
 }
 
-// ── Document Store ─────────────────────────────────────────────────────────────
+// ── Document Store ──────────────────────────────────────────────────────────
 // The explicit go-between layer between Brainstorm uploads and downstream panels.
 // Holds full extracted content per file; also produces a bounded corpus for API calls.
 
@@ -29,7 +29,6 @@ export interface DocumentEntry {
   content: string;  // full extracted text (empty string for binary/media)
   isText: boolean;  // true when textual content was extracted
 }
-
 
 export interface ScrapeDeepSummary {
   hasStructuredData: boolean;
@@ -130,15 +129,15 @@ interface WorkspaceContextValue {
   setTopPriorityLens: (lens: string | null) => void;
   designSignal: string | null;
   setDesignSignal: (signal: string | null) => void;
-  // ── Document Store ──────────────────────────────────────────────────────────
+  // ── Document Store ───────────────────────────────────────────────────────────
   documentEntries: DocumentEntry[];  // full content per file — the go-between store
   documentCorpus: string;            // bounded excerpt for API consumption
-  // ── Derived text ───────────────────────────────────────────────────────────
+  // ── Derived text ─────────────────────────────────────────────────────────────
   brainstormText: string;
   fullText: string;
   brainstormWordCount: number;
   integrationWordCount: number;
-  // ── Integration connections payload ─────────────────────────────────────────
+  // ── Integration connections payload ──────────────────────────────────────────
   integrationConnectionsPayload: {
     hyperlinks: Array<{ label: string; url: string }>;
     apis: Array<{ label: string; keyPreview: string }>;
@@ -377,11 +376,78 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("startbox:scrapes", JSON.stringify(toStore));
   }, [scrapeResults]);
 
-  // ── Submit gate ──────────────────────────────────────────────────────────
+  // ── Auto-analyze new hyperlinks (cost/minimal API call version) ──────────────
+  // Tracks which (url, brainstormText) have been analyzed to avoid redundant API calls.
+  const analyzedLinksRef = useRef(new Set<string>());
+
+  useEffect(() => {
+    // Only consider hyperlinks with completed scrape
+    const urlConns = integrationConnections.filter((c) => c.type === "hyperlink" && c.url);
+    urlConns.forEach((conn) => {
+      if (!scrapeResults[conn.id] || scrapeResults[conn.id].status !== "done") return;
+      // Generate a stable brief hash (snapshot) for the input context (use start of brainstormText)
+      const textSnapshot = brainstormText.slice(0, 200);
+      const pairKey = `${conn.url}|${textSnapshot}`;
+      if (analyzedLinksRef.current.has(pairKey)) return;
+      analyzedLinksRef.current.add(pairKey);
+
+      // Only fire if the brainstormText is not empty
+      if (!brainstormText.trim()) return;
+
+      // Build search terms as in RecommendationsPanel (replicate or import buildSearchTerms if needed)
+      const buildSearchTerms = (text) => {
+        // Simple keyword extraction (could be improved with real NLP)
+        const stopWords = new Set(["the","of","and","a","to","in","is","it","for","on","with","as","by","at","an","be","this"]);
+        return (
+          text
+            .replace(/[^\w\s]/g, "")
+            .split(/\s+/)
+            .map((w) => w.toLowerCase())
+            .filter((w) => w && !stopWords.has(w))
+            .slice(0, 8)
+        );
+      };
+      const terms = buildSearchTerms(brainstormText);
+
+      // Trigger related resource search recommendation pipeline for this connection
+      fetch("/api/search-resources", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: conn.url, terms }),
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          // Here you can: (A) Add results to inventory, (B) Update recommendations, etc.
+          // This example assumes addToInventory is available and data.items are like ResourceItem[]
+          if (data?.items && Array.isArray(data.items)) {
+            data.items.slice(0, 6).forEach((item) => {
+              const content = [item.title, item.creator, item.description, item.url].filter(Boolean).join("\n");
+              addToInventory({
+                id: `matched-resource-${item.id}`,
+                categoryId: "matched",
+                name: item.title,
+                mimeType: "text/plain",
+                size: content.length,
+                content,
+                dataUrl: null,
+                blobUrl: null,
+                status: "ready",
+                wordCount: content.split(/\s+/).length,
+                charCount: content.length,
+              });
+            });
+          }
+          // (Optional): Trigger notification, UI badge, or auto-scroll as needed.
+        })
+        .catch(() => { /* optional: log/report error */ });
+    });
+  }, [integrationConnections, scrapeResults, brainstormText, addToInventory]);
+
+  // ── Submit gate ──────────────────────────────────────────────────────────────
   const [submitCount, setSubmitCount] = useState(0);
   const triggerSubmit = useCallback(() => setSubmitCount((c) => c + 1), []);
 
-  // ── Start a fresh session (clears current workspace) ──────────────────────
+  // ── Start a fresh session (clears current workspace) ────────────────────────
   const newSession = useCallback(async () => {
     const res = await fetch("/api/session/new", { method: "POST" });
     const session: { id: string } = await res.json();
@@ -633,7 +699,7 @@ export function useWorkspace() {
   return useContext(WorkspaceContext);
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+// ── Helpers ─────────────────────────────────────────────────────────────
 
 function fmtSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -697,7 +763,7 @@ interface ExtractResult {
   charCount: number;
 }
 
-// ── Main extractor ────────────────────────────────────────────────────────────
+// ── Main extractor ───────────────────────────────────────────────────────────
 
 export async function extractFileContent(file: File): Promise<ExtractResult> {
   const name = file.name;
@@ -747,7 +813,7 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 2. Images ────────────────────────────────────────────────────────────
+  // ── 2. Images ──────────────────────────────────────────────────────────
   const IMAGE_EXTS = new Set(["png","jpg","jpeg","gif","webp","bmp","tiff","tif","avif","ico","heic","heif","raw","cr2","nef","arw","dng"]);
   if (mime.startsWith("image/") || IMAGE_EXTS.has(ext)) {
     try {
@@ -758,21 +824,21 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 3. Video ─────────────────────────────────────────────────────────────
+  // ── 3. Video ───────────────────────────────────────────────────────────
   const VIDEO_EXTS = new Set(["mp4","mov","avi","webm","mkv","m4v","flv","wmv","ogv","3gp","3g2","ts","mts","m2ts","vob","divx","f4v","rm","rmvb"]);
   if (mime.startsWith("video/") || VIDEO_EXTS.has(ext)) {
     const blobUrl = URL.createObjectURL(file);
     return { content: null, dataUrl: null, blobUrl, status: "ready", wordCount: 0, charCount: 0 };
   }
 
-  // ── 4. Audio ─────────────────────────────────────────────────────────────
+  // ── 4. Audio ───────────────────────────────────────────────────────────
   const AUDIO_EXTS = new Set(["mp3","wav","ogg","m4a","flac","aac","opus","wma","aiff","aif","caf","mid","midi","amr","ape","ra","ac3","dts"]);
   if (mime.startsWith("audio/") || AUDIO_EXTS.has(ext)) {
     const blobUrl = URL.createObjectURL(file);
     return { content: null, dataUrl: null, blobUrl, status: "ready", wordCount: 0, charCount: 0 };
   }
 
-  // ── 5. PDF ───────────────────────────────────────────────────────────────
+  // ── 5. PDF ─────────────────────────────────────────────────────────────
   if (mime === "application/pdf" || ext === "pdf") {
     try {
       const buf = await readAsArrayBuffer(file);
@@ -797,7 +863,7 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 6. DOCX ──────────────────────────────────────────────────────────────
+  // ── 6. DOCX ────────────────────────────────────────────────────────────
   if (mime.includes("wordprocessingml") || ext === "docx") {
     try {
       const buf = await readAsArrayBuffer(file);
@@ -810,7 +876,7 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 7. XLSX / XLS / XLSM / ODS (spreadsheets) ────────────────────────────
+  // ── 7. XLSX / XLS / XLSM / ODS (spreadsheets) ───────────────────────────
   const SHEET_EXTS = new Set(["xlsx","xls","xlsm","xlsb","ods","numbers"]);
   if (mime.includes("spreadsheetml") || mime.includes("ms-excel") || SHEET_EXTS.has(ext)) {
     try {
@@ -829,7 +895,7 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 8. PPTX ──────────────────────────────────────────────────────────────
+  // ── 8. PPTX ─────────────────────────────────────────────────────────────
   if (mime.includes("presentationml") || ext === "pptx") {
     try {
       const buf = await readAsArrayBuffer(file);
@@ -854,7 +920,7 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 9. ODT / ODS / ODP / ODF ─────────────────────────────────────────────
+  // ── 9. ODT / ODS / ODP / ODF ────────────────────────────────────────────
   if (["odt","odp","odg","odf","fodt","fodp"].includes(ext)) {
     try {
       const buf = await readAsArrayBuffer(file);
@@ -869,7 +935,7 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 10. EPUB ─────────────────────────────────────────────────────────────
+  // ── 10. EPUB ────────────────────────────────────────────────────────────
   if (ext === "epub") {
     try {
       const buf = await readAsArrayBuffer(file);
@@ -890,7 +956,7 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 11. Pages / Keynote / Numbers (Apple) ─────────────────────────────────
+  // ── 11. Pages / Keynote / Numbers (Apple) ───────────────────────────────
   if (["pages","key"].includes(ext)) {
     try {
       const buf = await readAsArrayBuffer(file);
@@ -907,7 +973,7 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 12. ZIP / Archives — list contents ───────────────────────────────────
+  // ── 12. ZIP / Archives — list contents ─────────────────────────────────
   const ARCHIVE_EXTS = new Set(["zip","jar","apk","ipa","crx","xpi","war","ear"]);
   if (mime.includes("zip") || mime.includes("java-archive") || ARCHIVE_EXTS.has(ext)) {
     try {
@@ -922,40 +988,41 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 13. 3D files ─────────────────────────────────────────────────────────
+  // ── 13. 3D files ───────────────────────────────────────────────────────
   // OBJ, STL, GLTF (JSON) are caught above as text. Binary 3D:
   const THREED_BINARY = new Set(["glb","fbx","blend","3ds","dae","max","c4d","ma","mb","abc","usd","usda","usdc","usdz","x3d","ifc","step","stp","iges","igs","3mf","amf"]);
   if (THREED_BINARY.has(ext)) {
     return metaResult(file, `3D asset (${ext.toUpperCase()}) — geometry and material data registered.`);
   }
 
-  // ── 14. Fonts ────────────────────────────────────────────────────────────
+  // ── 14. Fonts ──────────────────────────────────────────────────────────
   if (["ttf","otf","woff","woff2","eot","pfb","pfm"].includes(ext)) {
     const blobUrl = URL.createObjectURL(file);
     const content = `Font: ${file.name}\nFormat: ${ext.toUpperCase()}\nSize: ${fmtSize(file.size)}\n\nFont asset registered in workspace.`;
     return { content, dataUrl: null, blobUrl, status: "info", wordCount: content.split(/\s+/).length, charCount: content.length };
   }
 
-  // ── 15. Design / vector / CAD ────────────────────────────────────────────
+  // ── 15. Design / vector / CAD ──────────────────────────────────────────
   if (["psd","psb","ai","indd","fig","sketch","xd","afdesign","afpub","afphoto","cdr","dwg","dxf","skp","rhino","3dm"].includes(ext)) {
     return metaResult(file, `Design file (${ext.toUpperCase()}) — registered in workspace.`);
   }
 
-  // ── 16. Data / scientific ─────────────────────────────────────────────────
+  // ── 16. Data / scientific ─────────────────────────────────────────────
   if (["hdf5","h5","nc","netcdf","mat","sav","dta","rdata","rds","parquet","avro","orc","arrow","feather","pkl","pickle","npy","npz"].includes(ext)) {
     return metaResult(file, `Scientific/data file (${ext.toUpperCase()}) — registered in workspace.`);
   }
 
-  // ── 17. Database files ────────────────────────────────────────────────────
+  // ── 17. Database files ────────────────────────────────────────────────
   if (["db","sqlite","sqlite3","mdb","accdb","dbf","frm","myd","ibd"].includes(ext)) {
     return metaResult(file, `Database file (${ext.toUpperCase()}) — registered in workspace.`);
   }
 
-  // ── 18. Executable / system ───────────────────────────────────────────────
+  // ── 18. Executable / system ───────────────────────────────────────────
   if (["exe","dll","so","dylib","app","dmg","pkg","msi","deb","rpm","snap","flatpak","appimage"].includes(ext)) {
     return metaResult(file, `Executable/system file (${ext.toUpperCase()}) — registered in workspace.`);
   }
 
-  // ── 19. Everything else — always registered, never a warning ─────────────
+  // ── 19. Everything else — always registered, never a warning ─────────
   return metaResult(file);
 }
+
