@@ -1,11 +1,7 @@
 import { Router, type IRouter } from "express";
-import { Mistral } from "@mistralai/mistralai";
+import { getMistral, MISTRAL_MODEL } from "../lib/mistral.js";
 
 const router: IRouter = Router();
-
-function getMistral() {
-  return new Mistral({ apiKey: process.env["MISTRAL_API_KEY"] });
-}
 
 const CULTURAL_FRAMEWORKS: Record<string, string> = {
   "Systems Thinking": "Analyse through the lens of interconnected systems, feedback loops, leverage points, and emergent behaviour. Look for non-linear relationships and unintended consequences.",
@@ -95,7 +91,7 @@ Return all insight cards as a single JSON array covering every framework above.`
     const maxTokens = Math.min(4096, frameworkList.length * 500 + 500);
 
     const stream = await getMistral().chat.stream({
-      model: "mistral-large-latest",
+      model: MISTRAL_MODEL,
       maxTokens: maxTokens,
       messages: [
         { role: "system", content: systemPrompt },

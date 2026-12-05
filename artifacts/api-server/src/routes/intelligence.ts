@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { Mistral } from "@mistralai/mistralai";
+import { getMistral, MISTRAL_MODEL } from "../lib/mistral.js";
 import {
   extractTopics,
   detectRegion,
@@ -12,10 +12,6 @@ import {
 } from "../lib/web-fetch.js";
 
 const router: IRouter = Router();
-
-function getMistral() {
-  return new Mistral({ apiKey: process.env["MISTRAL_API_KEY"] });
-}
 
 // ── Gather real web data per integration type ────────────────────────────────
 
@@ -171,7 +167,7 @@ Intelligence type needed: ${typeLabel}
 Synthesize the retrieved data above into 4–6 actionable ${typeLabel} intelligence findings for this project. Every factual claim must be grounded in the source data above and cite the source.`;
 
     const stream = await getMistral().chat.stream({
-      model: "mistral-large-latest",
+      model: MISTRAL_MODEL,
       maxTokens: 900,
       messages: [
         { role: "system", content: systemPrompt },
@@ -219,7 +215,7 @@ async function handleInternalType(
 
   try {
     const stream = await getMistral().chat.stream({
-      model: "mistral-large-latest",
+      model: MISTRAL_MODEL,
       maxTokens: 600,
       messages: [
         { role: "system", content: instruction },
@@ -277,7 +273,7 @@ Return JSON with suggestedIds and rationale.`;
 
   try {
     const response = await getMistral().chat.complete({
-      model: "mistral-large-latest",
+      model: MISTRAL_MODEL,
       maxTokens: 300,
       messages: [
         { role: "system", content: systemPrompt },
