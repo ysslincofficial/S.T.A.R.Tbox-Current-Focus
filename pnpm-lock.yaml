@@ -633,6 +633,9 @@ importers:
       '@libsql/client':
         specifier: ^0.15.0
         version: 0.15.15
+      drizzle-kit:
+        specifier: ^0.31.10
+        version: 0.31.10
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.2(@libsql/client@0.15.15)
@@ -646,9 +649,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 25.6.2
-      drizzle-kit:
-        specifier: ^0.31.10
-        version: 0.31.10
 
   scripts:
     devDependencies:
