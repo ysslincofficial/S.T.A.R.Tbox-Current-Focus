@@ -4,7 +4,11 @@ import { mkdirSync } from "fs";
 import path from "path";
 import * as schema from "./schema";
 
-const dbPath = process.env.SQLITE_DB_PATH ?? path.resolve(process.cwd(), "../../data/startbox.db");
+const workspaceRoot = path.resolve(__dirname, "../../..");
+const configuredPath = process.env.SQLITE_DB_PATH;
+const dbPath = configuredPath
+  ? path.resolve(workspaceRoot, configuredPath)
+  : path.resolve(workspaceRoot, "data/startbox.db");
 
 mkdirSync(path.dirname(dbPath), { recursive: true });
 
