@@ -1,11 +1,7 @@
 import { Router, type IRouter } from "express";
-import { Mistral } from "@mistralai/mistralai";
+import { getMistral, MISTRAL_MODEL } from "../lib/mistral.js";
 
 const router: IRouter = Router();
-
-function getMistral() {
-  return new Mistral({ apiKey: process.env["MISTRAL_API_KEY"] });
-}
 
 const CARD_PROMPTS: Record<string, string> = {
   "images": `You are a visual art director for digital products. You receive synthesised intelligence pulled from multiple workspace panels — brainstorm content, cultural framework insights, ecosystem scores, integration data, and location context. Use ALL of it to generate highly specific image direction recommendations. Cover: photography style (documentary, editorial, lifestyle, abstract, etc.), illustration style if relevant (flat, isometric, hand-drawn, collage, etc.), image treatment and filters, the emotional register images should carry, subject matter and composition, what to avoid. Every recommendation must cite which panel signal informed it.`,
@@ -56,7 +52,7 @@ Generate ${cardType} design recommendation cards as a JSON array. Cite the speci
     res.setHeader("Connection", "keep-alive");
 
     const stream = await getMistral().chat.stream({
-      model: "mistral-large-latest",
+      model: MISTRAL_MODEL,
       maxTokens: 2048,
       messages: [
         { role: "system", content: systemPrompt },

@@ -2,18 +2,18 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { seedDefaultProfile } from "./lib/seed";
 
-const rawPort = process.env["PORT"];
-
-if (!rawPort) {
-  throw new Error(
-    "PORT environment variable is required but was not provided.",
-  );
-}
-
+const rawPort = process.env["PORT"] ?? "8080";
 const port = Number(rawPort);
 
-if (Number.isNaN(port) || port <= 0) {
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
+}
+
+if (!process.env["MISTRAL_API_KEY"]) {
+  logger.warn(
+    "MISTRAL_API_KEY is not set — AI synthesis/intelligence endpoints will fail with 401. " +
+      "Copy .env.example to .env at the repo root and add a key from https://console.mistral.ai",
+  );
 }
 
 seedDefaultProfile()
