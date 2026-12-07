@@ -19,6 +19,7 @@ export interface SafeResponse {
   buffer: Buffer;
   text: string;
   url: string; // final URL after redirects
+  location?: string; // final redirect target URL
 }
 
 // ── Global outbound concurrency limit ─────────────────────────────────────────
@@ -31,15 +32,23 @@ const maxConcurrent = (() => {
   return Number.isInteger(n) && n >= 1 && n <= 128 ? n : 16;
 })();
 
+const maxQueueSize = 128;
+
 let active = 0;
 const waiters: Array<() => void> = [];
+let queued = 0;
 
 async function acquire(): Promise<void> {
   if (active < maxConcurrent) {
     active++;
     return;
   }
+  if (queued >= maxQueueSize) {
+    throw new SsrfError("network_failure", "Too many concurrent scrapes");
+  }
+  queued++;
   await new Promise<void>((resolve) => waiters.push(resolve));
+  queued--;
 }
 
 function release(): void {
@@ -111,8 +120,13 @@ async function requestOnce(
   };
 
   // Credentials are rebuilt per hop and only granted to configured hosts,
-  // so a cross-host redirect can never inherit the Authorization header.
-  if (opts.authToken && policy.credentialHosts.has(target.hostname)) {
+  // so a cross-hop redirect can never inherit the Authorization header.
+  // Never send credentials over plain HTTP.
+  if (
+    opts.authToken &&
+    target.protocol === "https:" &&
+    policy.credentialHosts.has(target.hostname)
+  ) {
     headers.Authorization = `Bearer ${opts.authToken}`;
   }
 
@@ -120,6 +134,7 @@ async function requestOnce(
     hostname: target.hostname,
     port: target.port,
     method: "GET",
+    path: new URL(target.url).pathname + new URL(target.url).search,
     headers,
     lookup: pinnedLookup(target.address, target.family),
     agent: false, // socket reuse would bypass the pinned lookup
@@ -131,13 +146,16 @@ async function requestOnce(
     requestOptions.servername = isIP(target.hostname) ? undefined : target.hostname;
   }
 
+  // Socket-level timeout as a backstop for protocol switches or stalled connections.
   return new Promise<RawResponse>((resolve, reject) => {
     const req = requestFn(requestOptions, (res) => {
       const status = res.statusCode ?? 0;
       const responseHeaders: Record<string, string> = {};
       for (const [key, value] of Object.entries(res.headers)) {
         if (value === undefined) continue;
-        responseHeaders[key.toLowerCase()] = Array.isArray(value) ? value.join(", ") : value;
+        responseHeaders[key.toLowerCase()] = Array.isArray(value)
+          ? value.join(", ")
+          : value;
       }
 
       const declaredLength = Number(responseHeaders["content-length"]);
@@ -157,6 +175,8 @@ async function requestOnce(
       const chunks: Buffer[] = [];
       let total = 0;
       res.on("data", (chunk: Buffer) => {
+        // For redirect responses, we only need the Location header, not the body.
+        if (status >= 300 && status < 400) return;
         total += chunk.length;
         if (total > opts.maxBytes) {
           res.destroy();
@@ -166,6 +186,16 @@ async function requestOnce(
         chunks.push(chunk);
       });
       res.on("end", () => {
+        // For redirect responses, resolve immediately without waiting for body.
+        if (status >= 300 && status < 400) {
+          resolve({
+            status,
+            headers: responseHeaders,
+            buffer: Buffer.alloc(0),
+            location: responseHeaders.location,
+          });
+          return;
+        }
         resolve({
           status,
           headers: responseHeaders,
@@ -178,6 +208,9 @@ async function requestOnce(
     });
 
     req.on("error", (err) => reject(mapError(err)));
+    req.setTimeout(opts.timeoutMs, () => {
+      req.destroy(new Error("Request timed out"));
+    });
     req.end();
   });
 }
@@ -188,14 +221,20 @@ export async function safeFetch(
 ): Promise<SafeResponse> {
   const timeoutMs = Math.min(60000, Math.max(1, Math.floor(opts.timeoutMs ?? 8000)));
   const maxBytes = Math.max(1, Math.floor(opts.maxBytes ?? 2 * 1024 * 1024));
+  const startTime = Date.now();
+
   const budget = { timeoutMs, maxBytes, authToken: opts.authToken };
 
   let current = rawUrl;
 
   // Each hop is a fresh destination: full validation runs again.
+  const remainingTimeoutMs = () => Math.max(0, timeoutMs - (Date.now() - startTime));
+
   for (let hop = 0; hop <= policy.maxRedirects; hop++) {
     const target = await validatePublicUrl(current);
-    const response = await withPermit(() => requestOnce(target, budget));
+    const response = await withPermit(() =>
+      requestOnce(target, { ...budget, timeoutMs: remainingTimeoutMs() })
+    );
 
     if (response.status >= 300 && response.status < 400 && response.location) {
       if (hop === policy.maxRedirects) {
@@ -212,12 +251,13 @@ export async function safeFetch(
     }
 
     return {
-      ok: response.status >= 200 && response.status < 300,
       status: response.status,
       headers: response.headers,
       buffer: response.buffer,
       text: response.buffer.toString("utf8"),
       url: target.url,
+      location: response.location,
+      ok: response.status >= 200 && response.status < 300,
     };
   }
 

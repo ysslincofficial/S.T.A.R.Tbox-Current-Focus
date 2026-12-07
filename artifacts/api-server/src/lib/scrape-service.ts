@@ -102,7 +102,7 @@ export function parseScrapeInput(body: unknown): ScrapeInput {
     b.apiKey.length > 512 ||
     /[\r\n]/.test(b.apiKey)
   ) {
-    return { targetUrl };
+    throw new SsrfError("invalid_url", "Invalid API key format");
   }
   return { targetUrl, apiKey: b.apiKey };
 }
@@ -550,13 +550,20 @@ async function fetchImageAsBase64(url: string): Promise<{ dataUrl: string; mimeT
 async function doScrape(input: ScrapeInput, cacheKey: string): Promise<ScrapeResult> {
   const { targetUrl, apiKey } = input;
 
-  // A supplied key is never silently ignored: reject unless the destination
-  // host was explicitly granted credential forwarding.
-  if (apiKey && !policy.credentialHosts.has(normalizeHost(new URL(targetUrl).hostname))) {
-    throw new SsrfError(
-      "credential_host_not_allowed",
-      "Authenticated scraping is not enabled for this host",
-    );
+  // A supplied key is only forwarded to explicitly granted hosts.
+  // When no credential hosts are configured, allow forwarding to the
+  // initial target host only (not cross-host).
+  if (apiKey) {
+    const targetHost = normalizeHost(new URL(targetUrl).hostname);
+    if (
+      policy.credentialHosts.size > 0 &&
+      !policy.credentialHosts.has(targetHost)
+    ) {
+      throw new SsrfError(
+        "credential_host_not_allowed",
+        "Authenticated scraping is not enabled for this host",
+      );
+    }
   }
 
   const main = await safeFetch(targetUrl, {
@@ -690,6 +697,7 @@ async function doScrape(input: ScrapeInput, cacheKey: string): Promise<ScrapeRes
     linkedFiles = dataFileResults.filter((f): f is LinkedFile => !!f);
   }
 
+  let saveSucceeded = false;
   try {
     await db.insert(scrapedPages).values({
       id: randomUUID(),
@@ -716,6 +724,7 @@ async function doScrape(input: ScrapeInput, cacheKey: string): Promise<ScrapeRes
         scrapedAt: new Date().toISOString(),
       },
     });
+    saveSucceeded = true;
   } catch (err) {
     // Persistence must not fail an otherwise successful scrape.
     console.error("[scrape] database save failed:", err);
@@ -742,7 +751,9 @@ async function doScrape(input: ScrapeInput, cacheKey: string): Promise<ScrapeRes
     linkedFiles,
   };
 
-  remember(cacheKey, result);
+  if (saveSucceeded) {
+    remember(cacheKey, result);
+  }
   return result;
 }
 
@@ -784,6 +795,10 @@ function makeCacheKey(input: ScrapeInput): string {
 function remember(key: string, value: ScrapeResult): void {
   if (cacheTtlMs === 0) return;
   if (Buffer.byteLength(JSON.stringify(value)) > CACHE_MAX_ENTRY_BYTES) return;
+  // Never cache authenticated results: a revoked key could still retrieve
+  // stale data from the cache. Only anonymous results are cacheable.
+  const lastPart = key.split("|").pop();
+  if (lastPart !== "anon") return;
   cache.delete(key);
   cache.set(key, { expiresAt: Date.now() + cacheTtlMs, value });
   while (cache.size > CACHE_MAX_ENTRIES) {

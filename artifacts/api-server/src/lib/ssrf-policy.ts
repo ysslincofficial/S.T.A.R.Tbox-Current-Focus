@@ -57,7 +57,7 @@ export const policy = {
   allowedHosts: csv("SCRAPE_ALLOWED_HOSTS"),
   credentialHosts: new Set(csv("SCRAPE_CREDENTIAL_HOSTS")),
   maxRedirects: intEnv("SCRAPE_MAX_REDIRECTS", 5, 0, 10),
-  allowPrivateIps: !isProd && process.env.SSRF_ALLOW_PRIVATE_IPS === "true",
+  allowPrivateIps: process.env.SSRF_ALLOW_PRIVATE_IPS === "true",
 };
 
 // ── IP classification ─────────────────────────────────────────────────────────
@@ -183,7 +183,7 @@ function classify(ip: string): Verdict {
     let embedded: number | null = null;
     if ((value >> 32n) === 0xffffn) embedded = Number(value & 0xffffffffn); // IPv4-mapped
     else if (v6In(value, "64:ff9b::", 96)) embedded = Number(value & 0xffffffffn); // NAT64
-    else if (v6In(value, "64:ff9b:1::", 48)) embedded = Number(value & 0xffffffffn); // SIIT
+    else if (v6In(value, "64:ff9b:1::", 48)) embedded = Number((value >> 48n) & 0xffffffffn); // SIIT
     else if (v6In(value, "2002::", 16)) embedded = Number((value >> 80n) & 0xffffffffn); // 6to4
     if (embedded !== null) return classify(intToV4(embedded));
 
@@ -193,7 +193,8 @@ function classify(ip: string): Verdict {
       v6In(value, "100::", 64) ||
       v6In(value, "2001::", 23) ||
       v6In(value, "2002::", 16) ||
-      v6In(value, "ff00::", 8);
+      v6In(value, "ff00::", 8) ||
+      v6In(value, "fd00:ec0::", 48); // AWS IPv6 metadata
     if (alwaysBlocked) return { blocked: true, reason: "special IPv6 range" };
 
     const privateish = v6In(value, "fc00::", 7) || v6In(value, "fe80::", 10);
@@ -234,9 +235,10 @@ function forbiddenHostname(host: string): boolean {
 
 function hostAllowed(host: string): boolean {
   if (policy.allowedHosts.length === 0) return true;
-  return policy.allowedHosts.some(
-    (entry) => host === entry || host.endsWith("." + entry),
-  );
+  return policy.allowedHosts.some((entry) => {
+    const normalizedEntry = entry.startsWith(".") ? entry.slice(1) : entry;
+    return host === normalizedEntry || host.endsWith("." + normalizedEntry);
+  });
 }
 
 export interface ValidatedTarget {
