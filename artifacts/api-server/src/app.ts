@@ -3,8 +3,23 @@ import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { rateLimit } from "./middlewares/rate-limit.js";
 
 const app: Express = express();
+const isProduction = process.env.NODE_ENV === "production";
+
+// Required so the per-IP scraper limiter sees the real client behind a proxy.
+const trustProxy = process.env.TRUST_PROXY;
+if (trustProxy) {
+  app.set(
+    "trust proxy",
+    /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy === "true" ? true : trustProxy,
+  );
+}
+const corsOrigins = (process.env.CORS_ALLOWED_ORIGINS ?? "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 app.use(
   pinoHttp({
@@ -25,9 +40,23 @@ app.use(
     },
   }),
 );
-app.use(cors());
+// Same-origin UI needs no CORS at all in production; only opt-in origins are
+// granted cross-origin access. Development reflects the caller for local work.
+app.use(
+  cors({
+    origin: corsOrigins.length > 0 ? corsOrigins : isProduction ? false : true,
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  }),
+);
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+
+const scrapeRateLimit = (() => {
+  const raw = process.env.SCRAPE_RATE_LIMIT_PER_MIN;
+  const n = raw ? Number(raw) : 30;
+  return Number.isInteger(n) && n > 0 && n <= 1000 ? n : 30;
+})();
+app.use("/api/scrape", rateLimit(scrapeRateLimit, 60_000));
 
 app.use("/api", router);
 
