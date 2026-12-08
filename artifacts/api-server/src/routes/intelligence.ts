@@ -1,5 +1,7 @@
 import { Router, type IRouter } from "express";
 import { getMistral, MISTRAL_MODEL } from "../lib/mistral.js";
+import { validate } from "../lib/validate.js";
+import { intelligenceSchema, categorizeSchema } from "../lib/validation.js";
 import {
   extractTopics,
   detectRegion,
@@ -110,12 +112,8 @@ const TYPE_LABEL: Record<string, string> = {
 
 // ── POST /integrate ───────────────────────────────────────────────────────────
 
-router.post("/integrate", async (req, res) => {
-  const { content, sourceType, sourceName } = req.body as {
-    content: string;
-    sourceType: string;
-    sourceName: string;
-  };
+router.post("/integrate", validate(intelligenceSchema), async (req, res) => {
+  const { content, sourceType, sourceName } = req.body;
 
   if (!content || !sourceType) {
     res.status(400).json({ error: "content and sourceType are required" });
@@ -240,18 +238,15 @@ async function handleInternalType(
 
 // ── POST /categorize ─────────────────────────────────────────────────────────
 
-router.post("/categorize", async (req, res) => {
-  const { content, region } = req.body as {
-    content: string;
-    region: { id: string; label: string; frameworks: Array<{ id: string; label: string }> };
-  };
+router.post("/categorize", validate(categorizeSchema), async (req, res) => {
+  const { content, region } = req.body;
 
   if (!content || !region) {
     res.status(400).json({ error: "content and region are required" });
     return;
   }
 
-  const frameworkList = region.frameworks
+  const frameworkList = (region.frameworks as { id: string; label: string }[])
     .map((f) => `  - id: "${f.id}", label: "${f.label}"`)
     .join("\n");
 
@@ -289,7 +284,7 @@ Return JSON with suggestedIds and rationale.`;
     }
     const parsed = JSON.parse(jsonMatch[0]) as { suggestedIds: string[]; rationale: string };
     const validIds = (parsed.suggestedIds ?? []).filter((id: string) =>
-      region.frameworks.some((f) => f.id === id)
+      region.frameworks.some((f: { id: string }) => f.id === id)
     );
     res.json({ suggestedIds: validIds, rationale: parsed.rationale ?? "" });
   } catch (err) {

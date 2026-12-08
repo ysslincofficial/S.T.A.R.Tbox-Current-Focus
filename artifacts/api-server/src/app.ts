@@ -4,6 +4,7 @@ import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { rateLimit } from "./middlewares/rate-limit.js";
+import { errorHandler } from "./middlewares/error-handler.js";
 
 const app: Express = express();
 const isProduction = process.env.NODE_ENV === "production";
@@ -59,5 +60,12 @@ const scrapeRateLimit = (() => {
 app.use("/api/scrape", rateLimit(scrapeRateLimit, 60_000));
 
 app.use("/api", router);
+
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "Not found" });
+});
+
+// Error handler must come after routes
+app.use(errorHandler);
 
 export default app;

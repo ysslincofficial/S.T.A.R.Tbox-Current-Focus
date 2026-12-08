@@ -1,5 +1,7 @@
 import { Router, type IRouter } from "express";
 import { getMistral, MISTRAL_MODEL } from "../lib/mistral.js";
+import { validate } from "../lib/validate.js";
+import { synthesizeSchema } from "../lib/validation.js";
 
 const router: IRouter = Router();
 
@@ -22,13 +24,8 @@ const CULTURAL_FRAMEWORKS: Record<string, string> = {
 // Accepts an array of frameworks and makes ONE batched AI call for all of them.
 // Backward-compatible: also accepts a single `framework` string.
 
-router.post("/synthesize", async (req, res) => {
-  const { content, frameworks, framework, context } = req.body as {
-    content: string;
-    frameworks?: string[];
-    framework?: string;
-    context?: string;
-  };
+router.post("/synthesize", validate(synthesizeSchema), async (req, res) => {
+  const { content, frameworks, framework, context } = req.body;
 
   const frameworkList: string[] =
     frameworks?.length

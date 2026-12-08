@@ -3,6 +3,8 @@ import { db, sessions, documents, sessionNotes } from "@workspace/db";
 import { eq, and, desc } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { DEFAULT_PROJECT_ID } from "../lib/seed";
+import { validate } from "../lib/validate.js";
+import { seedSessionDocumentsDocIdSchema, sessionNotesSchema } from "../lib/validation.js";
 
 const router = Router();
 
@@ -74,18 +76,13 @@ router.get("/session/:id/documents", async (req, res) => {
 
 // ── PUT /api/session/:id/documents/:docId ──────────────────────────────────
 // Upsert a document (called when a file is added to the workspace).
-router.put("/session/:id/documents/:docId", async (req, res) => {
-  const { id: sessionId, docId } = req.params;
+router.put(
+  "/session/:id/documents/:docId",
+  validate(seedSessionDocumentsDocIdSchema),
+  async (req, res) => {
+  const { id: sessionId, docId } = req.params as { id: string; docId: string };
   const { name, mimeType, size, wordCount, charCount, content, isText } =
-    req.body as {
-      name: string;
-      mimeType: string;
-      size: number;
-      wordCount: number;
-      charCount: number;
-      content: string | null;
-      isText: boolean;
-    };
+    req.body;
 
   const [row] = await db
     .insert(documents)
@@ -125,9 +122,9 @@ router.get("/session/:id/notes", async (req, res) => {
 });
 
 // ── PUT /api/session/:id/notes ─────────────────────────────────────────────
-router.put("/session/:id/notes", async (req, res) => {
-  const { content } = req.body as { content: string };
-  const sessionId = req.params.id;
+router.put("/session/:id/notes", validate(sessionNotesSchema), async (req, res) => {
+  const { content } = req.body;
+  const sessionId = req.params.id as string;
 
   const existing = await db
     .select({ id: sessionNotes.id })

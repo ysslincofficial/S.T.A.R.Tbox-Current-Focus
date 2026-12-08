@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { validate } from "../lib/validate.js";
+import { searchResourcesSchema } from "../lib/validation.js";
 
 const router = Router();
 
@@ -127,13 +129,8 @@ function detectSiteType(url: string): SiteType {
 }
 
 // ── Route ──────────────────────────────────────────────────────────────────────
-router.post("/search-resources", async (req, res) => {
-  const { url, terms } = req.body as { url?: string; terms?: string[] };
-
-  if (!url || !Array.isArray(terms) || terms.length === 0) {
-    res.status(400).json({ error: "url and terms[] are required" });
-    return;
-  }
+router.post("/search-resources", validate(searchResourcesSchema), async (req, res) => {
+  const { url, terms } = req.body;
 
   const query = terms.slice(0, 6).join(" ");
   const siteType = detectSiteType(url);
