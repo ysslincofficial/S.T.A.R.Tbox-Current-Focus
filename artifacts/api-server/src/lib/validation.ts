@@ -1,11 +1,16 @@
 import { z } from "zod";
 
+const nonBlank = (value: string) => value.trim().length > 0;
+
 const clientGeneratedIdSchema = z
   .string()
-  .trim()
   .min(1)
   .max(1024)
-  .regex(/^[^\u0000-\u001f\u007f/\\]+$/, "Invalid identifier");
+  .refine(nonBlank, "Identifier must not be blank")
+  .refine(
+    (value) => !/[\\]/.test(value) && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value),
+    "Invalid identifier",
+  );
 
 export const seedSessionDocumentsDocIdSchema = z.object({
   params: z.object({
@@ -38,20 +43,25 @@ export const inventoryItemSchema = z.object({
   }),
   body: z.object({
     type: z.string(),
-    frameworkId: z.string().uuid().optional(),
+    frameworkId: z.string().nullable().optional(),
     title: z.string(),
-    content: z.record(z.unknown()),
-    tags: z.array(z.string()).optional(),
-    sessionId: z.string().uuid().optional(),
+    content: z.record(z.unknown()).nullable().optional(),
+    tags: z.array(z.string()).nullable().optional(),
+    sessionId: z.string().uuid().nullable().optional(),
   }),
 });
 
-export const searchResourcesSchema = z.object({
-  body: z.object({
-    url: z.string().url(),
-    terms: z.array(z.string()).min(1),
-  }),
-});
+export const searchResourcesSchema = z
+  .object({
+    body: z.object({
+      url: z.string().url(),
+      terms: z.array(z.string()).max(6),
+    }),
+  })
+  .refine((value) => value.body.terms.slice(0, 6).some(nonBlank), {
+    path: ["body", "terms"],
+    message: "At least one non-blank term is required",
+  });
 
 export const synthesizeSchema = z.object({
   body: z.object({
@@ -76,12 +86,14 @@ export const categorizeSchema = z.object({
     region: z.object({
       id: z.string(),
       label: z.string(),
-      frameworks: z.array(
-        z.object({
-          id: z.string(),
-          label: z.string(),
-        }),
-      ),
+      frameworks: z
+        .array(
+          z.object({
+            id: z.string().refine(nonBlank, "Framework id must not be blank"),
+            label: z.string(),
+          }),
+        )
+        .min(1, "At least one framework is required"),
     }),
   }),
 });

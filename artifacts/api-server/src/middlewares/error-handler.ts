@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { ZodError } from "zod";
+import { logger } from "../lib/logger.js";
 import { zodDetails } from "../lib/validate.js";
 
 type HttpError = Error & {
@@ -18,10 +19,15 @@ function httpStatus(err: HttpError): number {
 
 export function errorHandler(
   err: HttpError,
-  _req: Request,
+  req: Request,
   res: Response,
-  _next: NextFunction,
+  next: NextFunction,
 ): void {
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+
   if (err instanceof ZodError) {
     res.status(400).json({
       error: "Invalid request",
@@ -38,7 +44,8 @@ export function errorHandler(
 
   const status = httpStatus(err);
   if (status >= 500) {
-    console.error("Unhandled error:", err);
+    const log = req.log ?? logger;
+    log.error({ err }, "Unhandled error");
     res.status(500).json({ error: "Internal server error" });
     return;
   }
