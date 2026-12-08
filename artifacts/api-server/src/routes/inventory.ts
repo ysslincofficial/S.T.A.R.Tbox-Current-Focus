@@ -2,6 +2,8 @@ import { Router } from "express";
 import { db, inventoryItems } from "@workspace/db";
 import { eq, desc } from "drizzle-orm";
 import { DEFAULT_PROJECT_ID } from "../lib/seed";
+import { validate } from "../lib/validate.js";
+import { inventoryItemSchema } from "../lib/validation.js";
 
 const router = Router();
 
@@ -26,15 +28,11 @@ router.get("/inventory", async (_req, res) => {
 
 // ── PUT /api/inventory/:id ─────────────────────────────────────────────────
 // Upsert an inventory item (insight card, integration output, etc.)
-router.put("/inventory/:id", async (req, res) => {
-  const { type, frameworkId, title, content, tags, sessionId } = req.body as {
-    type: string;
-    frameworkId?: string;
-    title: string;
-    content: Record<string, unknown>;
-    tags?: string[];
-    sessionId?: string;
-  };
+router.put(
+  "/inventory/:id",
+  validate(inventoryItemSchema),
+  async (req, res) => {
+    const { type, frameworkId, title, content, tags, sessionId } = req.body;
 
   const contentStr = JSON.stringify(content ?? {});
   const tagsStr = JSON.stringify(tags ?? []);
@@ -42,7 +40,7 @@ router.put("/inventory/:id", async (req, res) => {
   const [row] = await db
     .insert(inventoryItems)
     .values({
-      id: req.params.id,
+      id: req.params.id as string,
       projectId: DEFAULT_PROJECT_ID,
       sessionId: sessionId ?? null,
       type,

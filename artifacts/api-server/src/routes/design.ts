@@ -1,5 +1,7 @@
 import { Router, type IRouter } from "express";
 import { getMistral, MISTRAL_MODEL } from "../lib/mistral.js";
+import { validate } from "../lib/validate.js";
+import { designSchema } from "../lib/validation.js";
 
 const router: IRouter = Router();
 
@@ -26,11 +28,8 @@ Each card has this exact shape:
 
 Return between 4 and 6 cards. Each card must cover a distinctly different aspect. Be specific — no generic advice.`;
 
-router.post("/design", async (req, res) => {
-  const { context, cardType } = req.body as {
-    context: string;
-    cardType: string;
-  };
+router.post("/design", validate(designSchema), async (req, res) => {
+  const { context, cardType } = req.body;
 
   if (!context || !context.trim()) {
     res.status(400).json({ error: "context is required" });
