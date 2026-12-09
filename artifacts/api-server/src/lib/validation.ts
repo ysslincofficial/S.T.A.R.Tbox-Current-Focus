@@ -8,7 +8,7 @@ const clientGeneratedIdSchema = z
   .max(1024)
   .refine(nonBlank, "Identifier must not be blank")
   .refine(
-    (value) => !/[\\]/.test(value) && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value),
+    (value) => !/[\u0000-\u001f\u007f\\]/.test(value),
     "Invalid identifier",
   );
 
@@ -55,7 +55,7 @@ export const searchResourcesSchema = z
   .object({
     body: z.object({
       url: z.string().url(),
-      terms: z.array(z.string()).max(6),
+      terms: z.array(z.string()).max(8),
     }),
   })
   .refine((value) => value.body.terms.slice(0, 6).some(nonBlank), {
@@ -66,9 +66,9 @@ export const searchResourcesSchema = z
 export const synthesizeSchema = z.object({
   body: z.object({
     content: z.string().min(1),
-    frameworks: z.array(z.string()).optional(),
-    framework: z.string().optional(),
-    context: z.string().optional(),
+    frameworks: z.array(z.string().min(1)).max(6).optional(),
+    framework: z.string().min(1).optional(),
+    context: z.string().max(400).optional(),
   }),
 });
 
@@ -93,7 +93,11 @@ export const categorizeSchema = z.object({
             label: z.string(),
           }),
         )
-        .min(1, "At least one framework is required"),
+        .min(2, "At least two frameworks are required")
+        .refine(
+          (frameworks) => new Set(frameworks.map((f) => f.id)).size === frameworks.length,
+          "Framework ids must be unique",
+        ),
     }),
   }),
 });

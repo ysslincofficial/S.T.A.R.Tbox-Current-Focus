@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useId } from "react";
+import { useState, useRef, useCallback } from "react";
 import {
   ChevronDown, ChevronRight, X, Upload,
   FileText, PenLine, CheckCircle2, Loader2, Info,
@@ -231,7 +231,6 @@ function FilesCard({
   const { ingestedFiles, addFile, removeFile } = useWorkspace();
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const uid = useId();
 
   const allFiles = ingestedFiles.filter((f) => f.categoryId === "files");
   const readyFiles = allFiles.filter((f) => f.status === "ready" || f.status === "info");
@@ -242,7 +241,7 @@ function FilesCard({
     async (fileList: FileList | File[]) => {
       const files = Array.from(fileList);
       for (const file of files) {
-        const id = `${uid}-${file.name}-${file.size}-${Date.now()}`;
+        const id = crypto.randomUUID();
         const placeholder: IngestedFile = {
           id,
           categoryId: "files",
@@ -261,7 +260,7 @@ function FilesCard({
         addFile({ ...placeholder, ...result });
       }
     },
-    [uid, addFile]
+    [addFile]
   );
 
   const onDrop = useCallback(
