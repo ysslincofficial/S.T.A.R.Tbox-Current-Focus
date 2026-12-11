@@ -211,8 +211,8 @@ function PipelineBridge() {
   // 2c. Submit → AI synthesis — fires ONLY when submitCount increments
   useEffect(() => {
     if (submitCount === 0 || submitCount === lastSubmitRef.current) return;
-    if (!fullText.trim() || synthLoadingRef.current) return;
     lastSubmitRef.current = submitCount;
+    if (!fullText.trim() || synthLoadingRef.current) return;
 
     const getLabelForId = (id: string): string => {
       for (const region of FRAMEWORK_REGIONS) {
@@ -261,7 +261,10 @@ function PipelineBridge() {
                   setInsightCards(data.cards);
                   setSynthesisStream("");
                 }
-                if (data.error) setSynthesisError(data.error);
+                if (data.error) {
+                  setSynthesisError(data.error);
+                  setInsightCards([]);
+                }
               } catch { /* ignore malformed SSE */ }
             }
           }
@@ -696,7 +699,7 @@ function AppInner() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const { location, setLocation, triggerSubmit } = useWorkspace();
+  const { location, setLocation, triggerSubmit, synthesisLoading, synthesisError, fullText } = useWorkspace();
 
 
   const enableAutoIntegrate = useCallback(() => {
@@ -823,9 +826,16 @@ function AppInner() {
             <span className="text-sm font-semibold text-gray-800">Your Workspace</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <button className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 text-gray-600">
-              <RefreshCw size={11} className="text-blue-500" /> Syncing...
-            </button>
+            <div
+              className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded text-gray-600"
+              title={synthesisError ?? "Workspace status"}
+            >
+              <RefreshCw
+                size={11}
+                className={synthesisLoading ? "text-blue-500 animate-spin" : synthesisError ? "text-red-500" : "text-gray-400"}
+              />
+              {synthesisLoading ? "Working…" : synthesisError ? "Error" : "Ready"}
+            </div>
             <div className="flex items-center gap-1 px-2 py-1 text-xs border border-gray-200 rounded bg-white">
               <MapPin size={11} className={location ? "text-[#6aaa1e] shrink-0" : "text-gray-400 shrink-0"} />
               <input
@@ -871,13 +881,21 @@ function AppInner() {
             )}
             <button
               onClick={() => {
+                if (synthesisLoading || !fullText.trim()) return;
                 enableAutoIntegrate();
                 triggerSubmit();
               }}
-              title="Submit workspace for AI synthesis"
+              disabled={synthesisLoading || !fullText.trim()}
+              title={
+                synthesisLoading
+                  ? "Synthesis in progress"
+                  : !fullText.trim()
+                    ? "Add notes or files before submitting"
+                    : "Submit workspace for AI synthesis"
+              }
               className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 bg-[#f0f8e8] text-[#4a8a10] font-semibold disabled:opacity-50"
             >
-              <Send size={11} /> Submit
+              <Send size={11} /> {synthesisLoading ? "Working…" : "Submit"}
             </button>
           </div>
         </div>

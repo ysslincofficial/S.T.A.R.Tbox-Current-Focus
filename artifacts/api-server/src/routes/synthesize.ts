@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { getMistral, MISTRAL_MODEL } from "../lib/mistral.js";
+import { getMistral, MISTRAL_MODEL, normalizeAiError } from "../lib/mistral.js";
 import { validate } from "../lib/validate.js";
 import { synthesizeSchema } from "../lib/validation.js";
 
@@ -118,9 +118,11 @@ Return all insight cards as a single JSON array covering every framework above.`
     }
     res.end();
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    req.log.error({ err }, "Synthesis error");
-    res.write(`data: ${JSON.stringify({ error: msg })}\n\n`);
+    const normalized = normalizeAiError(err);
+    req.log.error({ err, code: normalized.code }, "Synthesis error");
+    res.write(
+      `data: ${JSON.stringify({ error: normalized.message, code: normalized.code })}\n\n`,
+    );
     res.end();
   }
 });
