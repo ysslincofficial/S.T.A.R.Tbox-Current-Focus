@@ -1,4 +1,4 @@
-**TO CONTRIBUTE TO THIS PROJECT PLEASE CONTACT MARGUERITE APOTRE AT HI@YOURSWEETSPOT.LIFE first**
+**TO CONTRIBUTE TO THIS PROJECT PLEASE CONTACT MARGUERITE APOTRE AT HI@YOURSWEETSPOT.LIFE FIRST**
 # S.T.A.R.Tbox
 ### Systematic Training and Restoration Toolbox
 **An adaptive intelligence and operational development platform for individuals, businesses, organizations, and communities.**
