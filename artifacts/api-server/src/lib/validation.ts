@@ -2,6 +2,8 @@ import { z } from "zod";
 
 const nonBlank = (value: string) => value.trim().length > 0;
 
+const boundedText = (max: number) => z.string().min(1).max(max);
+
 const clientGeneratedIdSchema = z
   .string()
   .min(1)
@@ -12,18 +14,28 @@ const clientGeneratedIdSchema = z
     "Invalid identifier",
   );
 
+export const sessionIdParamSchema = z.object({
+  params: z.object({ id: z.string().uuid() }),
+});
+
+const sessionDocumentParams = z.object({
+  id: z.string().uuid(),
+  docId: clientGeneratedIdSchema,
+});
+
+export const sessionDocumentParamsSchema = z.object({
+  params: sessionDocumentParams,
+});
+
 export const seedSessionDocumentsDocIdSchema = z.object({
-  params: z.object({
-    id: z.string().uuid(),
-    docId: clientGeneratedIdSchema,
-  }),
+  params: sessionDocumentParams,
   body: z.object({
-    name: z.string(),
-    mimeType: z.string(),
-    size: z.number().int().nonnegative(),
-    wordCount: z.number().int().nonnegative(),
-    charCount: z.number().int().nonnegative(),
-    content: z.string().nullable(),
+    name: boundedText(512),
+    mimeType: boundedText(128),
+    size: z.number().int().nonnegative().max(2 * 1024 * 1024),
+    wordCount: z.number().int().nonnegative().max(1_000_000),
+    charCount: z.number().int().nonnegative().max(2 * 1024 * 1024),
+    content: z.string().max(2 * 1024 * 1024).nullable(),
     isText: z.boolean(),
   }),
 });
@@ -33,7 +45,7 @@ export const sessionNotesSchema = z.object({
     id: z.string().uuid(),
   }),
   body: z.object({
-    content: z.string(),
+    content: z.string().max(2 * 1024 * 1024),
   }),
 });
 
@@ -42,11 +54,11 @@ export const inventoryItemSchema = z.object({
     id: clientGeneratedIdSchema,
   }),
   body: z.object({
-    type: z.string(),
-    frameworkId: z.string().nullable().optional(),
-    title: z.string(),
+    type: boundedText(64),
+    frameworkId: z.string().max(256).nullable().optional(),
+    title: boundedText(512),
     content: z.record(z.unknown()).nullable().optional(),
-    tags: z.array(z.string()).nullable().optional(),
+    tags: z.array(z.string().max(128)).max(50).nullable().optional(),
     sessionId: z.string().uuid().nullable().optional(),
   }),
 });
@@ -54,8 +66,8 @@ export const inventoryItemSchema = z.object({
 export const searchResourcesSchema = z
   .object({
     body: z.object({
-      url: z.string().url(),
-      terms: z.array(z.string()).max(8),
+      url: z.string().url().max(2048),
+      terms: z.array(z.string().max(256)).max(8),
     }),
   })
   .refine((value) => value.body.terms.slice(0, 6).some(nonBlank), {
@@ -65,46 +77,9 @@ export const searchResourcesSchema = z
 
 export const synthesizeSchema = z.object({
   body: z.object({
-    content: z.string().min(1),
-    frameworks: z.array(z.string().min(1)).max(6).optional(),
-    framework: z.string().min(1).optional(),
+    content: boundedText(12_000),
+    frameworks: z.array(boundedText(128)).max(6).optional(),
+    framework: boundedText(128).optional(),
     context: z.string().max(400).optional(),
-  }),
-});
-
-export const intelligenceSchema = z.object({
-  body: z.object({
-    content: z.string().min(1),
-    sourceType: z.string().nonempty(),
-    sourceName: z.string().optional(),
-  }),
-});
-
-export const categorizeSchema = z.object({
-  body: z.object({
-    content: z.string().min(1),
-    region: z.object({
-      id: z.string(),
-      label: z.string(),
-      frameworks: z
-        .array(
-          z.object({
-            id: z.string().refine(nonBlank, "Framework id must not be blank"),
-            label: z.string(),
-          }),
-        )
-        .min(2, "At least two frameworks are required")
-        .refine(
-          (frameworks) => new Set(frameworks.map((f) => f.id)).size === frameworks.length,
-          "Framework ids must be unique",
-        ),
-    }),
-  }),
-});
-
-export const designSchema = z.object({
-  body: z.object({
-    context: z.string().min(1),
-    cardType: z.string().nonempty(),
   }),
 });

@@ -76,7 +76,6 @@ function FileContent({ file }: { file: IngestedFile }) {
   const isCSV = ext === "csv" || ext === "tsv";
   const isSheet = ["xlsx","xls","xlsm","ods","numbers"].includes(ext);
 
-  // Video player
   if (file.blobUrl && file.mimeType.startsWith("video/")) {
     return (
       <div className="px-3 pb-3">
@@ -85,7 +84,6 @@ function FileContent({ file }: { file: IngestedFile }) {
     );
   }
 
-  // Audio player
   if (file.blobUrl && file.mimeType.startsWith("audio/")) {
     return (
       <div className="px-3 pb-3">
@@ -94,7 +92,6 @@ function FileContent({ file }: { file: IngestedFile }) {
     );
   }
 
-  // Image
   if (file.dataUrl) {
     return (
       <div className="px-3 pb-3">
@@ -103,7 +100,6 @@ function FileContent({ file }: { file: IngestedFile }) {
     );
   }
 
-  // Text content
   if (file.content) {
     const isInfo = file.status === "info";
     return (
@@ -145,7 +141,6 @@ function FileCard({
   file: IngestedFile;
   onRemove: () => void;
 }) {
-  // Default open so content is immediately visible
   const [open, setOpen] = useState(true);
   const isReady = file.status === "ready" || file.status === "info";
   const isInfo = file.status === "info";

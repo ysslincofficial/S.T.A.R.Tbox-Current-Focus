@@ -14,8 +14,8 @@ import { DesignPanelContainer, DESIGN_OPTIONS } from "./DesignPanel";
 import { InventoryContent, INVENTORY_OPTIONS, type SortMode } from "./InventoryPanel";
 import { IdentityAccordionCard, IDENTITY_OPTIONS } from "./IdentityPanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
+import { apiFetch } from "./lib/api-auth.js";
 
-// ── Keyword tables for algorithmic panel connections (no AI) ──────────────────
 
 const ECOSYSTEM_DOMAIN_KW: Record<string, string[]> = {
   business:   ["market","revenue","customer","profit","sales","business","startup","investment","funding","product","service","pricing","competition","entrepreneur","venture","commercial","income","brand","growth","enterprise","trade","finance","capital","monetize"],
@@ -55,28 +55,33 @@ const LENS_DOMAIN_MAP: Record<string, { domain: string; weight: number }[]> = {
   "Regenerative Design":           [{ domain: "ecological",weight: 4 }],
 };
 
-// ── Pipeline Bridge — always-mounted, two strict layers ────────────────────────
-// LAYER 1: Algorithm only — fires on brainstorm content change, zero AI.
-// LAYER 2: AI only — fires exclusively when Submit is pressed.
 
+// Two layers: keyword algorithms run on content change (no AI); AI synthesis runs only on Submit.
 function PipelineBridge() {
   const {
     brainstormText, fullText, activeFrameworkIds,
     insightCards, setInsightCards,
     ecosystemScores, setEcosystemScore, setTopPriorityLens,
     setActiveFrameworkIds, setDesignSignal, setInventorySortMode,
-    setIntegrationText, submitCount,
+    setIntegrationText, submitCount, sessionGeneration,
     setSynthesisLoading, setSynthesisError, setSynthesisStream,
   } = useWorkspace();
 
   const lastSubmitRef = useRef(0);
   const synthLoadingRef = useRef(false);
+  const synthAbortRef = useRef<AbortController | null>(null);
+  const generationRef = useRef(sessionGeneration);
 
-  // ══════════════════════════════════════════════════════════════════════════════
-  // LAYER 1 — Pure algorithm. No AI. Fires when brainstorm content changes.
-  // ══════════════════════════════════════════════════════════════════════════════
+  useEffect(() => {
+    if (generationRef.current !== sessionGeneration) {
+      generationRef.current = sessionGeneration;
+      synthAbortRef.current?.abort();
+      synthAbortRef.current = null;
+      synthLoadingRef.current = false;
+    }
+  }, [sessionGeneration]);
 
-  // 1a. Framework panel — keyword → activeFrameworkIds
+
   useEffect(() => {
     if (!brainstormText.trim()) return;
     const lower = brainstormText.toLowerCase();
@@ -90,7 +95,6 @@ function PipelineBridge() {
     if (ids.length > 0) setActiveFrameworkIds(ids.slice(0, 12));
   }, [brainstormText, setActiveFrameworkIds]);
 
-  // 1b. Ecosystem panel — keyword density → domain scores (pre-AI baseline)
   useEffect(() => {
     if (insightCards.length > 0) return; // AI results take over after Submit
     if (!brainstormText.trim()) return;
@@ -101,7 +105,6 @@ function PipelineBridge() {
     });
   }, [brainstormText, insightCards.length, setEcosystemScore]);
 
-  // 1c. Design panel — dominant theme → designSignal
   useEffect(() => {
     if (!brainstormText.trim()) { setDesignSignal(null); return; }
     const text = brainstormText.toLowerCase();
@@ -113,7 +116,6 @@ function PipelineBridge() {
     setDesignSignal(best.theme);
   }, [brainstormText, setDesignSignal]);
 
-  // 1d. Inventory panel — content structure → sort mode
   useEffect(() => {
     if (!brainstormText.trim()) return;
     const dateRx = /\b(january|february|march|april|may|june|july|august|september|october|november|december|q[1-4]|phase \d|timeline|schedule|roadmap|deadline|milestone|\b20\d{2}\b)\b/gi;
@@ -129,7 +131,6 @@ function PipelineBridge() {
     }
   }, [brainstormText, setInventorySortMode]);
 
-  // 1e. Integrations panel — surface relevant integration categories
   useEffect(() => {
     if (!brainstormText.trim()) { setIntegrationText("algo-integrations", ""); return; }
     const text = brainstormText.toLowerCase();
@@ -142,7 +143,6 @@ function PipelineBridge() {
     }
   }, [brainstormText, setIntegrationText]);
 
-  // 1f. Recommendations panel — surface top keyword themes cross-panel
   useEffect(() => {
     if (!brainstormText.trim()) { setIntegrationText("algo-recommendations", ""); return; }
     const lower = brainstormText.toLowerCase();
@@ -166,11 +166,7 @@ function PipelineBridge() {
     }
   }, [brainstormText, setIntegrationText]);
 
-  // ══════════════════════════════════════════════════════════════════════════════
-  // LAYER 2 — AI only. Nothing below here runs until Submit is pressed.
-  // ══════════════════════════════════════════════════════════════════════════════
 
-  // 2a. AI insight cards → ecosystem domain scores (replaces Layer 1b after Submit)
   useEffect(() => {
     if (!insightCards.length) return;
     const totals: Record<string, { sum: number; count: number }> = {
@@ -188,7 +184,6 @@ function PipelineBridge() {
     });
   }, [insightCards, setEcosystemScore]);
 
-  // 2b. topPriorityLens — always current, not gated on which card is open
   useEffect(() => {
     if (!insightCards.length) { setTopPriorityLens(null); return; }
     const biz = ecosystemScores.business   || 0;
@@ -208,7 +203,6 @@ function PipelineBridge() {
     setTopPriorityLens(top?.lens ?? null);
   }, [insightCards, ecosystemScores, setTopPriorityLens]);
 
-  // 2c. Submit → AI synthesis — fires ONLY when submitCount increments
   useEffect(() => {
     if (submitCount === 0 || submitCount === lastSubmitRef.current) return;
     lastSubmitRef.current = submitCount;
@@ -232,13 +226,19 @@ function PipelineBridge() {
     setSynthesisStream("");
     setInsightCards([]);
 
+    const controller = new AbortController();
+    synthAbortRef.current = controller;
+
     (async () => {
       try {
-        const response = await fetch("/api/synthesize", {
+        const response = await apiFetch("/api/synthesize", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content: fullText.slice(0, 12000), frameworks }),
+          body: JSON.stringify({ content: fullText.slice(0, 6000), frameworks }),
+          signal: controller.signal,
         });
+
+        if (controller.signal.aborted) return;
 
         if (!response.ok || !response.body) {
           setSynthesisError(`API error: ${response.status}`);
@@ -253,15 +253,18 @@ function PipelineBridge() {
             const parts = buffer.split("\n\n");
             buffer = parts.pop() ?? "";
             for (const part of parts) {
+              if (controller.signal.aborted) return;
               if (!part.startsWith("data: ")) continue;
               try {
                 const data = JSON.parse(part.slice(6));
                 if (data.chunk) setSynthesisStream((t) => t + data.chunk);
                 if (data.done && data.cards?.length) {
+                  if (controller.signal.aborted) return;
                   setInsightCards(data.cards);
                   setSynthesisStream("");
                 }
                 if (data.error) {
+                  if (controller.signal.aborted) return;
                   setSynthesisError(data.error);
                   setInsightCards([]);
                 }
@@ -270,11 +273,16 @@ function PipelineBridge() {
           }
         }
       } catch (e) {
-        setSynthesisError(e instanceof Error ? e.message : String(e));
+        if (!controller.signal.aborted) {
+          setSynthesisError(e instanceof Error ? e.message : String(e));
+        }
       } finally {
-        synthLoadingRef.current = false;
-        setSynthesisLoading(false);
-        setSynthesisStream("");
+        if (synthAbortRef.current === controller) synthAbortRef.current = null;
+        if (!controller.signal.aborted) {
+          synthLoadingRef.current = false;
+          setSynthesisLoading(false);
+          setSynthesisStream("");
+        }
       }
     })();
   }, [submitCount, fullText, activeFrameworkIds, setInsightCards, setSynthesisLoading, setSynthesisError, setSynthesisStream]);
@@ -282,7 +290,6 @@ function PipelineBridge() {
   return null;
 }
 
-// ── Tool definitions ──────────────────────────────────────────────────────────
 
 const TOOLS = [
   {
@@ -327,7 +334,6 @@ const TOOLS = [
   },
 ];
 
-// ── Types ─────────────────────────────────────────────────────────────────────
 
 interface PanelState {
   toolName: string;
@@ -338,7 +344,6 @@ interface PanelState {
   inventorySort?: SortMode;
 }
 
-// ── Options Popover ────────────────────────────────────────────────────────────
 
 function OptionsPopover({
   tool, panel, onCheckItem, onClose,
@@ -397,7 +402,6 @@ function OptionsPopover({
   );
 }
 
-// ── Inventory Sort Popover ─────────────────────────────────────────────────────
 
 function InventorySortPopover({
   sort, onSort, onClose,
@@ -442,7 +446,6 @@ function InventorySortPopover({
   );
 }
 
-// ── Accordion Card ─────────────────────────────────────────────────────────────
 
 function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove, autoFill = false, autoIntegrate = false }: {
   label: string; action: string; content: string;
@@ -485,7 +488,6 @@ function AccordionCard({ label, action, content, isExpanded, onToggle, onRemove,
   );
 }
 
-// ── Window ────────────────────────────────────────────────────────────────────
 
 function ToolWindow({
   panel, tool, onClose, onToggleOptions,
@@ -687,19 +689,19 @@ function ToolWindow({
   );
 }
 
-// ── App ───────────────────────────────────────────────────────────────────────
 
 export default function App() {
   return <WorkspaceProvider><AppInner /></WorkspaceProvider>;
 }
 
 function AppInner() {
+  const [startingSession, setStartingSession] = useState(false);
   const [openPanels, setOpenPanels] = useState<PanelState[]>([]);
   const [globalAutoIntegrate, setGlobalAutoIntegrate] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const { location, setLocation, triggerSubmit, synthesisLoading, synthesisError, fullText } = useWorkspace();
+  const { location, setLocation, triggerSubmit, synthesisLoading, synthesisError, fullText, newSession } = useWorkspace();
 
 
   const enableAutoIntegrate = useCallback(() => {
@@ -880,6 +882,22 @@ function AppInner() {
               </button>
             )}
             <button
+              onClick={async () => {
+                if (startingSession) return;
+                setStartingSession(true);
+                try {
+                  await newSession();
+                } finally {
+                  setStartingSession(false);
+                }
+              }}
+              disabled={startingSession}
+              title="Start a clean workspace"
+              className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 text-gray-600 disabled:opacity-50"
+            >
+              <RefreshCw size={11} /> {startingSession ? "Starting…" : "New Session"}
+            </button>
+            <button
               onClick={() => {
                 if (synthesisLoading || !fullText.trim()) return;
                 enableAutoIntegrate();
@@ -899,6 +917,19 @@ function AppInner() {
             </button>
           </div>
         </div>
+
+        {(synthesisError || fullText.length > 6000) && (
+          <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-[11px] border-b border-gray-200 bg-gray-50">
+            {synthesisError && (
+              <span className="text-red-600">AI request failed: {synthesisError}</span>
+            )}
+            {fullText.length > 6000 && (
+              <span className="text-amber-700">
+                Only the first 6,000 characters are analysed. Remove content to include the rest.
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Canvas — gray desktop where windows live */}
         <div className="relative flex-1 min-h-0 bg-gray-100 overflow-hidden">

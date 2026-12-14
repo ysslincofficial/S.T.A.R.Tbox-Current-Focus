@@ -5,7 +5,6 @@ import {
 } from "lucide-react";
 import { useWorkspace, type IngestedFile } from "./WorkspaceContext";
 
-// ── Exports consumed by App.tsx ──────────────────────────────────────────────
 
 export interface InventoryOption {
   id: string;
@@ -19,7 +18,6 @@ export const INVENTORY_OPTIONS: InventoryOption[] = [
 
 export type SortMode = "alpha" | "date" | "type";
 
-// ── Types ─────────────────────────────────────────────────────────────────────
 
 type ItemType = "document" | "image" | "video" | "audio" | "product" | "file" | "note" | "link" | "other";
 
@@ -76,7 +74,6 @@ function fileTypeIcon(mimeType: string): React.ReactNode {
   return <File size={11} className="text-gray-400 shrink-0" />;
 }
 
-// ── Snippet extractor for search results ──────────────────────────────────────
 
 function getMatchSnippet(content: string, query: string): string | null {
   if (!query.trim() || !content) return null;
@@ -103,7 +100,6 @@ function HighlightedSnippet({ text, query }: { text: string; query: string }) {
   );
 }
 
-// ── Individual item accordion card ────────────────────────────────────────────
 
 function InventoryItemCard({
   item, isExpanded, onToggle, onRemove, searchQuery,
@@ -212,14 +208,12 @@ function InventoryItemCard({
   );
 }
 
-// ── Main exported content component ───────────────────────────────────────────
 
 export function InventoryContent({ sort, searchQuery = "" }: { sort: SortMode; searchQuery?: string }) {
   const { inventoryFiles, removeFromInventory, setIntegrationText } = useWorkspace();
 
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
-  // Lift brainstorm files into the unified item shape
   const brainstormItems: AnyItem[] = inventoryFiles.map((f) => ({
     id: `bs-${f.id}`,
     name: f.name,
@@ -230,7 +224,6 @@ export function InventoryContent({ sort, searchQuery = "" }: { sort: SortMode; s
     file: f,
   }));
 
-  // Keep workspace context text in sync
   const allItems = brainstormItems;
   useEffect(() => {
     if (!allItems.length) { setIntegrationText("inventory-all", ""); return; }
@@ -303,7 +296,6 @@ export function InventoryContent({ sort, searchQuery = "" }: { sort: SortMode; s
   );
 }
 
-// ── Kept for backward-compat (used by RecommendationsPanel / Synthesize) ──────
 
 export function useInventoryOrgSuggest(autoIntegrate: boolean) {
   const { fullText, insightCards, integrationTexts, setInventorySortMode, setIntegrationText } = useWorkspace();

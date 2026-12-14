@@ -20,7 +20,6 @@ interface SearchResult {
   query: string;
 }
 
-// ── Archive.org ─────────────────────────────────────────────────────────────────
 async function searchArchiveOrg(terms: string, rows = 12): Promise<ResourceItem[]> {
   const query = encodeURIComponent(`(${terms}) AND mediatype:(texts OR audio OR movies OR image)`);
   const fields = ["title", "identifier", "mediatype", "description", "creator", "subject"];
@@ -64,7 +63,6 @@ async function searchArchiveOrg(terms: string, rows = 12): Promise<ResourceItem[
     });
 }
 
-// ── Wikipedia ──────────────────────────────────────────────────────────────────
 async function searchWikipedia(terms: string): Promise<ResourceItem[]> {
   const query = encodeURIComponent(terms);
   const apiUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${query}&format=json&srlimit=8&origin=*&srprop=snippet|titlesnippet`;
@@ -85,7 +83,6 @@ async function searchWikipedia(terms: string): Promise<ResourceItem[]> {
   }));
 }
 
-// ── Project Gutenberg ──────────────────────────────────────────────────────────
 async function searchGutenberg(terms: string): Promise<ResourceItem[]> {
   const query = encodeURIComponent(terms);
   const apiUrl = `https://gutendex.com/books?search=${query}&topic=`;
@@ -113,7 +110,6 @@ async function searchGutenberg(terms: string): Promise<ResourceItem[]> {
   });
 }
 
-// ── Site type detection ────────────────────────────────────────────────────────
 type SiteType = "archive.org" | "wikipedia" | "gutenberg" | "unknown";
 
 function detectSiteType(url: string): SiteType {
@@ -128,7 +124,6 @@ function detectSiteType(url: string): SiteType {
   }
 }
 
-// ── Route ──────────────────────────────────────────────────────────────────────
 router.post("/search-resources", validate(searchResourcesSchema), async (req, res) => {
   const { url, terms } = req.body;
 

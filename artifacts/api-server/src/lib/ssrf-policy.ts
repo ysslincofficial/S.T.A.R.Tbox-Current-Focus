@@ -55,12 +55,10 @@ const configuredPorts = csv("SCRAPE_ALLOWED_PORTS")
 export const policy = {
   allowedPorts: configuredPorts.length > 0 ? new Set(configuredPorts) : new Set([80, 443]),
   allowedHosts: csv("SCRAPE_ALLOWED_HOSTS"),
-  credentialHosts: new Set(csv("SCRAPE_CREDENTIAL_HOSTS")),
   maxRedirects: intEnv("SCRAPE_MAX_REDIRECTS", 5, 0, 10),
-  allowPrivateIps: process.env.SSRF_ALLOW_PRIVATE_IPS === "true",
+  allowPrivateIps: !isProd && process.env.SSRF_ALLOW_PRIVATE_IPS === "true",
 };
 
-// ── IP classification ─────────────────────────────────────────────────────────
 
 function v4ToInt(ip: string): number {
   const p = ip.split(".").map(Number);
@@ -162,6 +160,7 @@ function classify(ip: string): Verdict {
     const devAllowed =
       policy.allowPrivateIps &&
       !v4In(n, "169.254.0.0", 16) &&
+      !v4In(n, "100.64.0.0", 10) &&
       !v4In(n, "0.0.0.0", 8) &&
       !v4In(n, "224.0.0.0", 4) &&
       !v4In(n, "240.0.0.0", 4);
@@ -182,6 +181,8 @@ function classify(ip: string): Verdict {
     // Unwrap IPv4-encoded IPv6 forms so ::ffff:127.0.0.1 cannot slip through.
     let embedded: number | null = null;
     if ((value >> 32n) === 0xffffn) embedded = Number(value & 0xffffffffn); // IPv4-mapped
+    else if (v6In(value, "::", 96)) embedded = Number(value & 0xffffffffn); // IPv4-compatible
+    else if (v6In(value, "::ffff:0:0", 96)) embedded = Number(value & 0xffffffffn); // IPv4-translated
     else if (v6In(value, "64:ff9b::", 96)) embedded = Number(value & 0xffffffffn); // NAT64
     else if (v6In(value, "64:ff9b:1::", 48)) embedded = Number((value >> 48n) & 0xffffffffn); // SIIT
     else if (v6In(value, "2002::", 16)) embedded = Number((value >> 80n) & 0xffffffffn); // 6to4
@@ -207,7 +208,6 @@ function classify(ip: string): Verdict {
   return { blocked: true, reason: "not an IP address" };
 }
 
-// ── URL validation / authorization ────────────────────────────────────────────
 
 export function normalizeHost(host: string): string {
   let h = host.toLowerCase().trim();

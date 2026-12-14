@@ -9,7 +9,6 @@ export interface DesignCard {
   signals: string[];
 }
 
-// ── Token types ────────────────────────────────────────────────────────────────
 
 type ImageToken =
   | "documentary" | "editorial" | "ceremonial" | "speculative" | "minimal-photo"
@@ -32,7 +31,6 @@ type DesignToken = ImageToken | FontToken | LayoutToken | StyleToken;
 
 type VoteMap<T extends string> = Partial<Record<T, number>>;
 
-// ── Framework → token votes ────────────────────────────────────────────────────
 // Each framework votes for design tokens with a weight of 1-3.
 
 const FRAMEWORK_VOTES: Record<string, {
@@ -41,7 +39,6 @@ const FRAMEWORK_VOTES: Record<string, {
   layouts?: VoteMap<LayoutToken>;
   styles?: VoteMap<StyleToken>;
 }> = {
-  // ── African communal ──
   ubuntu: {
     images: { "community-portrait": 3, "documentary": 2, "land-based": 1 },
     fonts: { "humanist-warmth": 3, "strong-display": 1 },
@@ -114,7 +111,6 @@ const FRAMEWORK_VOTES: Record<string, {
     layouts: { "generous-breathing": 3, "organic-asymmetric": 2 },
     styles: { "ochre-earth": 3, "earth-warm": 2 },
   },
-  // ── South Asian ──
   vedic: {
     images: { "ceremonial": 2, "documentary": 2, "land-based": 1 },
     fonts: { "expressive-serif": 3, "calligraphic": 2 },
@@ -139,7 +135,6 @@ const FRAMEWORK_VOTES: Record<string, {
     layouts: { "generous-breathing": 3, "golden-ratio": 1 },
     styles: { "saffron-natural": 3, "earth-warm": 2 },
   },
-  // ── East Asian ──
   taoism: {
     images: { "land-based": 3, "minimal-photo": 3 },
     fonts: { "minimal-sans": 3, "calligraphic": 2 },
@@ -182,7 +177,6 @@ const FRAMEWORK_VOTES: Record<string, {
     layouts: { "generous-breathing": 2, "organic-asymmetric": 2 },
     styles: { "cool-minimal": 2, "warm-neutral": 2 },
   },
-  // ── Pacific / Indigenous ──
   "maori-tikanga": {
     images: { "ceremonial": 2, "pattern-rich": 3, "land-based": 2 },
     fonts: { "strong-display": 2, "bold-geometric": 1 },
@@ -201,7 +195,6 @@ const FRAMEWORK_VOTES: Record<string, {
     layouts: { "generous-breathing": 2, "community-cards": 2 },
     styles: { "tropical-vibrant": 3, "earth-warm": 1 },
   },
-  // ── Latin American ──
   "buen-vivir": {
     images: { "land-based": 3, "community-portrait": 2, "documentary": 2 },
     fonts: { "humanist-warmth": 2, "editorial-serif": 2 },
@@ -232,7 +225,6 @@ const FRAMEWORK_VOTES: Record<string, {
     layouts: { "bold-sections": 2, "community-cards": 2 },
     styles: { "bold-contrast": 2, "earth-warm": 1 },
   },
-  // ── Islamic / Middle Eastern ──
   sufism: {
     images: { "pattern-rich": 3, "ceremonial": 2, "minimal-photo": 1 },
     fonts: { "calligraphic": 3, "expressive-serif": 2 },
@@ -251,7 +243,6 @@ const FRAMEWORK_VOTES: Record<string, {
     layouts: { "editorial-columns": 2, "information-dense": 2 },
     styles: { "teal-gold": 2, "warm-neutral": 2 },
   },
-  // ── European / Western Academic ──
   existentialism: {
     images: { "editorial": 3, "minimal-photo": 2, "documentary": 1 },
     fonts: { "editorial-serif": 3, "expressive-serif": 2 },
@@ -282,7 +273,6 @@ const FRAMEWORK_VOTES: Record<string, {
     layouts: { "information-dense": 2, "editorial-columns": 2 },
     styles: { "bold-contrast": 2, "cool-minimal": 2 },
   },
-  // ── North American ──
   pragmatism: {
     images: { "product-clean": 3, "documentary": 2 },
     fonts: { "accessible-modern": 3, "minimal-sans": 2 },
@@ -333,7 +323,6 @@ const FRAMEWORK_VOTES: Record<string, {
   },
 };
 
-// ── Ecosystem score → token votes ─────────────────────────────────────────────
 // Scores are 0-4. Above 2 they start voting.
 
 function ecoscoreVotes(scores: Record<string, number>) {
@@ -359,7 +348,6 @@ function ecoscoreVotes(scores: Record<string, number>) {
   return { images, fonts, layouts, styles };
 }
 
-// ── Content keyword → token votes ─────────────────────────────────────────────
 
 const KEYWORD_VOTES: Array<{
   terms: string[];
@@ -430,7 +418,6 @@ const KEYWORD_VOTES: Array<{
     styles: { "tropical-vibrant": 3, "jewel-deep": 1 } },
 ];
 
-// ── Insight lens → token votes ─────────────────────────────────────────────────
 
 const LENS_VOTES: Record<string, {
   images?: VoteMap<ImageToken>;
@@ -449,7 +436,6 @@ const LENS_VOTES: Record<string, {
   futurist: { images: { "speculative": 3 }, fonts: { "bold-geometric": 2 }, layouts: { "bold-sections": 2 }, styles: { "jewel-deep": 2 } },
 };
 
-// ── Aggregation helper ─────────────────────────────────────────────────────────
 
 function merge<T extends string>(maps: VoteMap<T>[]): VoteMap<T> {
   const result: VoteMap<T> = {};
@@ -468,7 +454,6 @@ function topN<T extends string>(map: VoteMap<T>, n: number): T[] {
     .map(([k]) => k);
 }
 
-// ── Image recommendation catalogue ────────────────────────────────────────────
 
 const IMAGE_CARDS: Record<ImageToken, { dimension: string; recommendation: string; rationale: string }> = {
   "documentary": {
@@ -523,7 +508,6 @@ const IMAGE_CARDS: Record<ImageToken, { dimension: string; recommendation: strin
   },
 };
 
-// ── Font recommendation catalogue ──────────────────────────────────────────────
 
 const FONT_CARDS: Record<FontToken, { dimension: string; recommendation: string; rationale: string }> = {
   "humanist-warmth": {
@@ -568,7 +552,6 @@ const FONT_CARDS: Record<FontToken, { dimension: string; recommendation: string;
   },
 };
 
-// ── Body font pairing catalogue ────────────────────────────────────────────────
 
 const BODY_FONT_BY_DISPLAY: Record<FontToken, { dimension: string; recommendation: string; rationale: string }> = {
   "humanist-warmth": {
@@ -613,7 +596,6 @@ const BODY_FONT_BY_DISPLAY: Record<FontToken, { dimension: string; recommendatio
   },
 };
 
-// ── Layout recommendation catalogue ────────────────────────────────────────────
 
 const LAYOUT_CARDS: Record<LayoutToken, { dimension: string; recommendation: string; rationale: string }> = {
   "community-cards": {
@@ -681,7 +663,6 @@ const SPACING_CARDS: Record<LayoutToken, { dimension: string; recommendation: st
   "generous-breathing": { dimension: "Spacing Scale", recommendation: "Base unit 16px. Scale: 16, 32, 64, 96, 128px. Paragraph spacing 2em. Whitespace is not empty — it is the design.", rationale: "Contemplative layouts treat space as content. Generous spacing is intentional and communicates calm." },
 };
 
-// ── Style recommendation catalogue ─────────────────────────────────────────────
 
 type PaletteRec = { dimension: string; recommendation: string; rationale: string };
 
@@ -751,7 +732,6 @@ const RADIUS_CARDS: Record<StyleToken, PaletteRec> = {
   "nordic-clean": { dimension: "Border Radius", recommendation: "Functional radius: 4px for cards, 4px for buttons, 4px for inputs. Consistent, clean, deliberate.", rationale: "Nordic functional design applies radius consistently at a single small value — order through uniformity." },
 };
 
-// ── Shadow catalogue ────────────────────────────────────────────────────────────
 
 const SHADOW_CARDS: Record<StyleToken, PaletteRec> = {
   "earth-warm": { dimension: "Shadow & Elevation", recommendation: "Soft, warm shadow: `box-shadow: 0 2px 8px rgba(92, 61, 46, 0.12)`. On hover: `0 6px 20px rgba(92, 61, 46, 0.18)`. Coloured shadow using your dark brown.", rationale: "Warm palette benefits from coloured shadows that extend the palette into depth and elevation." },
@@ -766,7 +746,6 @@ const SHADOW_CARDS: Record<StyleToken, PaletteRec> = {
   "nordic-clean": { dimension: "Shadow & Elevation", recommendation: "Functional shadow: `box-shadow: 0 1px 4px rgba(26, 35, 50, 0.1)`. Small, precise, consistent. On hover: `0 4px 12px rgba(26, 35, 50, 0.15)`.", rationale: "Nordic functional design uses shadow precisely and consistently — every elevation level has one defined shadow value." },
 };
 
-// ── Main engine function ───────────────────────────────────────────────────────
 
 export function generateDesignCards(
   cardType: "images" | "fonts" | "layouts" | "styles",
@@ -782,7 +761,6 @@ export function generateDesignCards(
   const { activeFrameworkIds, ecosystemScores, insightCards, fullText, notes, location } = params;
   const textLower = (fullText + " " + notes).toLowerCase();
 
-  // ── 1. Collect framework votes ─────────────────────────────────────────────
   const fwImageVotes: VoteMap<ImageToken>[] = [];
   const fwFontVotes: VoteMap<FontToken>[] = [];
   const fwLayoutVotes: VoteMap<LayoutToken>[] = [];
@@ -797,14 +775,12 @@ export function generateDesignCards(
     if (profile.styles) fwStyleVotes.push(profile.styles);
   }
 
-  // ── 2. Ecosystem score votes ───────────────────────────────────────────────
   const ecoV = ecoscoreVotes(ecosystemScores);
   fwImageVotes.push(ecoV.images);
   fwFontVotes.push(ecoV.fonts);
   fwLayoutVotes.push(ecoV.layouts);
   fwStyleVotes.push(ecoV.styles);
 
-  // ── 3. Content keyword votes ───────────────────────────────────────────────
   for (const rule of KEYWORD_VOTES) {
     if (rule.terms.some((t) => textLower.includes(t))) {
       if (rule.images) fwImageVotes.push(rule.images);
@@ -814,7 +790,6 @@ export function generateDesignCards(
     }
   }
 
-  // ── 4. Insight lens votes ──────────────────────────────────────────────────
   for (const card of insightCards.slice(0, 8)) {
     const lensLower = card.lens.toLowerCase();
     for (const [lens, votes] of Object.entries(LENS_VOTES)) {
@@ -827,13 +802,11 @@ export function generateDesignCards(
     }
   }
 
-  // ── 5. Aggregate votes ────────────────────────────────────────────────────
   const imageVotes = merge(fwImageVotes);
   const fontVotes = merge(fwFontVotes);
   const layoutVotes = merge(fwLayoutVotes);
   const styleVotes = merge(fwStyleVotes);
 
-  // ── 6. Build signal list for rationale ────────────────────────────────────
   const signals: string[] = [];
   if (activeFrameworkIds.length) {
     signals.push(`Active frameworks: ${activeFrameworkIds.slice(0, 4).join(", ")}`);
@@ -858,10 +831,8 @@ export function generateDesignCards(
 
   const topSignals = signals.length ? signals : ["Workspace content analysis"];
 
-  // ── 7. Generate cards per type ────────────────────────────────────────────
   if (cardType === "images") {
     const top = topN(imageVotes, 4);
-    // Always add at least 4 defaults if not enough votes
     const defaults: ImageToken[] = ["community-portrait", "documentary", "editorial", "minimal-photo"];
     const tokens = [...new Set([...top, ...defaults])].slice(0, 5) as ImageToken[];
     return tokens.map((tok, i) => {

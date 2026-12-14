@@ -5,6 +5,7 @@ import {
   Rss, Map, FileCode, BookOpen, LayoutList,
 } from "lucide-react";
 import { useWorkspace, IntegrationConnection, ScrapeResult } from "./WorkspaceContext";
+import { apiFetch } from "./lib/api-auth.js";
 
 export interface IntegrationOption {
   id: string;
@@ -23,13 +24,13 @@ export const INTEGRATION_OPTIONS: IntegrationOption[] = [
   {
     id: "api",
     label: "API Keys",
-    description: "Authenticate and connect external APIs and services using credentials.",
+    description: "Coming Soon — live authenticated API connections are not available yet.",
     type: "api",
   },
   {
     id: "database",
     label: "Database",
-    description: "Connect external databases using host, port, and login credentials.",
+    description: "Coming Soon — live database connections are not available yet.",
     type: "database",
   },
 ];
@@ -38,7 +39,6 @@ function nanoid() {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
-// ── Deep scan badge ─────────────────────────────────────────────────────────────
 
 function DeepBadge({ icon: Icon, label, count }: { icon: React.ElementType; label: string; count?: number }) {
   return (
@@ -49,7 +49,6 @@ function DeepBadge({ icon: Icon, label, count }: { icon: React.ElementType; labe
   );
 }
 
-// ── Connection item ─────────────────────────────────────────────────────────────
 
 function ConnectionItem({
   conn,
@@ -65,7 +64,7 @@ function ConnectionItem({
 
   const summary =
     conn.type === "hyperlink" ? conn.url ?? ""
-      : conn.type === "api" ? conn.keyPreview ?? "••••••••"
+      : conn.type === "api" ? "••••••••"
       : `${conn.host ?? ""}${conn.port ? `:${conn.port}` : ""}${conn.dbName ? `/${conn.dbName}` : ""}`;
 
   const deep = scrapeResult?.deep;
@@ -112,7 +111,6 @@ function ConnectionItem({
           )}
           {conn.type === "api" && (
             <>
-              <div><span className="text-gray-400">Key:</span> {conn.keyPreview}</div>
               {conn.endpointUrl && <div className="break-all"><span className="text-gray-400">Endpoint:</span> {conn.endpointUrl}</div>}
             </>
           )}
@@ -122,6 +120,12 @@ function ConnectionItem({
               {conn.dbName && <div><span className="text-gray-400">Database:</span> {conn.dbName}</div>}
               {conn.username && <div><span className="text-gray-400">User:</span> {conn.username}</div>}
             </>
+          )}
+
+          {scrapeResult?.truncated && (
+            <div className="text-[9px] text-amber-700">
+              Cached preview truncated locally. Re-run the deep scan to restore full text.
+            </div>
           )}
 
           {scrapeResult?.status === "loading" && (
@@ -183,7 +187,6 @@ function ConnectionItem({
   );
 }
 
-// ── Forms ───────────────────────────────────────────────────────────────────────
 
 function HyperlinkForm({ cardId, onAdd }: { cardId: string; onAdd: (conn: IntegrationConnection) => void }) {
   const [label, setLabel] = useState("");
@@ -211,85 +214,6 @@ function HyperlinkForm({ cardId, onAdd }: { cardId: string; onAdd: (conn: Integr
   );
 }
 
-function ApiKeyForm({ cardId, onAdd }: { cardId: string; onAdd: (conn: IntegrationConnection, rawKey: string) => void }) {
-  const [label, setLabel] = useState("");
-  const [apiKey, setApiKey] = useState("");
-  const [endpointUrl, setEndpointUrl] = useState("");
-  const handle = () => {
-    const trimKey = apiKey.trim();
-    if (!trimKey) return;
-    const preview = trimKey.length > 8
-      ? `${trimKey.slice(0, 4)}${"•".repeat(Math.min(trimKey.length - 8, 8))}${trimKey.slice(-4)}`
-      : "••••••••";
-    const conn: IntegrationConnection = {
-      id: nanoid(), cardId, type: "api",
-      label: label.trim() || "API Service",
-      keyPreview: preview,
-      endpointUrl: endpointUrl.trim() || undefined,
-    };
-    onAdd(conn, trimKey);
-    setLabel(""); setApiKey(""); setEndpointUrl("");
-  };
-  return (
-    <div className="space-y-1.5 mb-3">
-      <input type="text" value={label} onChange={(e) => setLabel(e.target.value)}
-        placeholder="Service name (e.g. Census API)"
-        className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300" />
-      <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)}
-        placeholder="API key"
-        className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300 font-mono" />
-      <input type="url" value={endpointUrl} onChange={(e) => setEndpointUrl(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && handle()}
-        placeholder="Endpoint URL to fetch (optional)"
-        className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300" />
-      <button onClick={handle} disabled={!apiKey.trim()}
-        className="w-full py-1.5 text-[11px] font-semibold bg-[#8dc63f] hover:bg-[#7ab535] disabled:opacity-40 disabled:cursor-not-allowed text-black rounded-md transition-colors">
-        Connect &amp; Fetch
-      </button>
-    </div>
-  );
-}
-
-function DatabaseForm({ cardId, onAdd }: { cardId: string; onAdd: (conn: IntegrationConnection) => void }) {
-  const [label, setLabel] = useState("");
-  const [host, setHost] = useState("");
-  const [port, setPort] = useState("");
-  const [dbName, setDbName] = useState("");
-  const [username, setUsername] = useState("");
-  const handle = () => {
-    const trimHost = host.trim();
-    if (!trimHost) return;
-    onAdd({
-      id: nanoid(), cardId, type: "database",
-      label: label.trim() || dbName.trim() || trimHost,
-      host: trimHost, port: port.trim(), dbName: dbName.trim(), username: username.trim(),
-    });
-    setLabel(""); setHost(""); setPort(""); setDbName(""); setUsername("");
-  };
-  return (
-    <div className="space-y-1.5 mb-3">
-      <input type="text" value={label} onChange={(e) => setLabel(e.target.value)}
-        placeholder="Connection label (optional)"
-        className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300" />
-      <div className="flex gap-1.5">
-        <input type="text" value={host} onChange={(e) => setHost(e.target.value)} placeholder="Host"
-          className="flex-1 text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300" />
-        <input type="text" value={port} onChange={(e) => setPort(e.target.value)} placeholder="Port"
-          className="w-16 text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300" />
-      </div>
-      <input type="text" value={dbName} onChange={(e) => setDbName(e.target.value)} placeholder="Database name"
-        className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300" />
-      <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Username"
-        className="w-full text-[11px] border border-gray-200 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-[#8dc63f] transition-colors placeholder-gray-300" />
-      <button onClick={handle} disabled={!host.trim()}
-        className="w-full py-1.5 text-[11px] font-semibold bg-[#8dc63f] hover:bg-[#7ab535] disabled:opacity-40 disabled:cursor-not-allowed text-black rounded-md transition-colors">
-        Connect
-      </button>
-    </div>
-  );
-}
-
-// ── Deep API response types ─────────────────────────────────────────────────────
 
 interface FeedEntry { title: string; url: string; summary: string; publishedAt?: string }
 interface ScrapedFeed { url: string; title: string; entries: FeedEntry[]; text: string }
@@ -300,20 +224,19 @@ interface DeepScrapeResponse {
   title: string;
   wordCount: number;
   charCount: number;
-  images?: Array<{ url: string; alt?: string; filename?: string; dataUrl?: string; mimeType?: string; size?: number }>;
-  audio?: Array<{ url: string; label?: string; mimeType?: string }>;
-  videos?: Array<{ url: string; label?: string; mimeType?: string }>;
-  // Deep extraction
-  structuredData?: string | null;
-  metaText?: string | null;
-  robotsText?: string | null;
-  sitemap?: { url: string; pageCount: number; text: string } | null;
-  feeds?: (ScrapedFeed & { text: string })[];
-  subPages?: SubPage[];
-  linkedFiles?: LinkedFile[];
+  contentType: string;
+  targetUrl: string;
+  images: Array<{ url: string; alt?: string; filename?: string; dataUrl?: string; mimeType?: string; size?: number }>;
+  audio: Array<{ url: string; label?: string; mimeType?: string }>;
+  videos: Array<{ url: string; label?: string; mimeType?: string }>;
+  structuredData: string | null;
+  metaText: string | null;
+  robotsText: string | null;
+  sitemap: { url: string; pageCount: number; text: string } | null;
+  feeds: ScrapedFeed[];
+  subPages: SubPage[];
+  linkedFiles: LinkedFile[];
 }
-
-// ── Accordion card ──────────────────────────────────────────────────────────────
 
 export function IntegrationAccordionCard({
   option,
@@ -342,7 +265,7 @@ export function IntegrationAccordionCard({
   const connections = integrationConnections.filter((c) => c.cardId === option.id);
 
   const triggerScrape = useCallback(
-    async (conn: IntegrationConnection, rawKey?: string) => {
+    async (conn: IntegrationConnection) => {
       const scrapeUrl = conn.type === "hyperlink" ? conn.url : conn.endpointUrl;
       if (!scrapeUrl) return;
 
@@ -356,9 +279,8 @@ export function IntegrationAccordionCard({
         const body: Record<string, string> = {};
         if (conn.url) body.url = conn.url;
         if (conn.endpointUrl) body.endpointUrl = conn.endpointUrl;
-        if (rawKey) body.apiKey = rawKey;
 
-        const res = await fetch("/api/scrape", {
+        const res = await apiFetch("/api/scrape", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
@@ -382,12 +304,10 @@ export function IntegrationAccordionCard({
           sitemap, feeds = [], subPages = [], linkedFiles = [],
         } = data;
 
-        // ── Save main text to integration corpus ────────────────────────────
         setIntegrationText(`scraped-${conn.id}`, text.slice(0, 30000));
 
         let inventoryCount = 0;
 
-        // ── Inventory: main page content ────────────────────────────────────
         addToInventory({
           id: `integration-${conn.id}`,
           categoryId: "integration",
@@ -401,7 +321,6 @@ export function IntegrationAccordionCard({
         });
         inventoryCount++;
 
-        // ── Inventory: images ───────────────────────────────────────────────
         for (let i = 0; i < images.length; i++) {
           const img = images[i];
           if (!img.dataUrl) continue;
@@ -417,7 +336,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: audio ────────────────────────────────────────────────
         for (let i = 0; i < audio.length; i++) {
           const aud = audio[i];
           if (!aud.url) continue;
@@ -432,7 +350,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: video ────────────────────────────────────────────────
         for (let i = 0; i < videos.length; i++) {
           const vid = videos[i];
           if (!vid.url) continue;
@@ -447,7 +364,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: structured data (JSON-LD) ────────────────────────────
         if (structuredData && structuredData.trim()) {
           const wc = structuredData.trim().split(/\s+/).length;
           addToInventory({
@@ -463,7 +379,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: meta / Open Graph ────────────────────────────────────
         if (metaText && metaText.trim()) {
           const wc = metaText.trim().split(/\s+/).length;
           addToInventory({
@@ -479,7 +394,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: robots.txt ────────────────────────────────────────────
         if (robotsText && robotsText.trim()) {
           const wc = robotsText.trim().split(/\s+/).length;
           addToInventory({
@@ -495,7 +409,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: sitemap ───────────────────────────────────────────────
         if (sitemap && sitemap.text) {
           const wc = sitemap.text.trim().split(/\s+/).length;
           addToInventory({
@@ -511,7 +424,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: RSS/Atom feeds ────────────────────────────────────────
         for (let i = 0; i < feeds.length; i++) {
           const feed = feeds[i];
           if (!feed.text?.trim()) continue;
@@ -529,7 +441,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: sub-pages ─────────────────────────────────────────────
         for (let i = 0; i < subPages.length; i++) {
           const page = subPages[i];
           if (!page.text?.trim()) continue;
@@ -546,7 +457,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: linked data files ─────────────────────────────────────
         for (let i = 0; i < linkedFiles.length; i++) {
           const file = linkedFiles[i];
           if (!file.content?.trim()) continue;
@@ -566,7 +476,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Set final scrape result with deep summary ────────────────────────
         setScrapeResult(conn.id, {
           connId: conn.id,
           status: "done",
@@ -599,9 +508,9 @@ export function IntegrationAccordionCard({
   );
 
   const handleAdd = useCallback(
-    (conn: IntegrationConnection, rawKey?: string) => {
+    (conn: IntegrationConnection) => {
       addIntegrationConnection(conn);
-      triggerScrape(conn, rawKey);
+      triggerScrape(conn);
     },
     [addIntegrationConnection, triggerScrape]
   );
@@ -610,7 +519,6 @@ export function IntegrationAccordionCard({
     (connId: string) => {
       removeIntegrationConnection(connId);
       clearScrapeResult(connId);
-      // Remove all inventory items associated with this connection
       const prefixes = [
         `integration-${connId}`,
         `integration-${connId}-jsonld`, `integration-${connId}-meta`,
@@ -625,7 +533,6 @@ export function IntegrationAccordionCard({
         removeFromInventory(`integration-${connId}-sub-${i}`);
         removeFromInventory(`integration-${connId}-file-${i}`);
       }
-      // Clear integration texts
       setIntegrationText(`scraped-${connId}`, "");
       for (const suffix of ["jsonld", "meta", "robots", "sitemap"]) {
         setIntegrationText(`scraped-${connId}-${suffix}`, "");
@@ -677,8 +584,8 @@ export function IntegrationAccordionCard({
           )}
 
           {option.type === "hyperlink" && <HyperlinkForm cardId={option.id} onAdd={handleAdd} />}
-          {option.type === "api" && <ApiKeyForm cardId={option.id} onAdd={handleAdd} />}
-          {option.type === "database" && <DatabaseForm cardId={option.id} onAdd={handleAdd} />}
+          {option.type === "api" && <p className="text-[10px] text-gray-400 italic mb-2">Coming Soon — API keys are not stored or forwarded.</p>}
+          {option.type === "database" && <p className="text-[10px] text-gray-400 italic mb-2">Coming Soon — database connections are metadata only.</p>}
 
           {connections.length > 0 && (
             <div>

@@ -2,7 +2,6 @@ import { useState, useCallback, useEffect } from "react";
 import { ChevronDown, ChevronRight, X, TrendingUp, Users, Compass, Leaf, BarChart2, DollarSign, Activity } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 
-// ── Geographic ecosystem context — per-sub-domain numeric scores ──────────────
 // business:   market/validation/competition/revenue/customer  (0–4)
 // community:  sentiment + stakeholder preset
 // cultural:   values/practices/narratives/tensions            (0–3)
@@ -65,7 +64,6 @@ function lookupGeoEcosystem(location: { country?: string; display?: string; city
   return null;
 }
 
-// ── Lens → domain score calculator (mirrors PipelineBridge, runs inside card effects) ──
 
 const LENS_DOMAIN_MAP: Record<string, { domain: string; weight: number }[]> = {
   "Systems Thinking":               [{ domain: "business",  weight: 3 }],
@@ -109,7 +107,6 @@ export const ECOSYSTEM_CARDS: EcosystemCard[] = [
   { id: "demand-signals",       label: "Demand Signals",         type: "demand",      description: "" },
 ];
 
-// ── Accordion shell ────────────────────────────────────────────────────────────
 
 interface CardProps { isExpanded: boolean; onToggle: () => void; onRemove: () => void; }
 
@@ -140,7 +137,6 @@ function AccordionShell({ icon, label, isExpanded, onToggle, onRemove, children 
   );
 }
 
-// ── Business Intelligence — Radar / Spider Chart ───────────────────────────────
 
 const BIZ_DOMAINS = [
   { id: "market",      label: "Market" },
@@ -239,7 +235,6 @@ function BusinessCard({ onRemove, isExpanded, onToggle }: CardProps) {
   );
 }
 
-// ── Community Intelligence ─────────────────────────────────────────────────────
 
 const SENTIMENT_SEGMENTS = [
   { id: "declining", label: "Declining", color: "#dc2626", dim: "#fca5a5" },
@@ -361,7 +356,6 @@ function CommunityCard({ onRemove, isExpanded, onToggle }: CardProps) {
   );
 }
 
-// ── Cultural Intelligence — Venn Diagram ──────────────────────────────────────
 
 const CULTURAL_LENSES = [
   { id: "values",     label: "Values",     cx: 68,  cy: 55 },
@@ -441,7 +435,6 @@ function CulturalCard({ onRemove, isExpanded, onToggle }: CardProps) {
   );
 }
 
-// ── Ecological Intelligence — Heatmap ─────────────────────────────────────────
 
 const ECO_AREAS = [
   { id: "climate",      label: "Climate" },
@@ -538,7 +531,6 @@ function EcologicalCard({ onRemove, isExpanded, onToggle }: CardProps) {
   );
 }
 
-// ── Competitor Analysis ────────────────────────────────────────────────────────
 
 const COMP_DIMS = [
   { id: "price",      label: "Price" },
@@ -640,7 +632,6 @@ function CompetitorCard({ onRemove, isExpanded, onToggle }: CardProps) {
   );
 }
 
-// ── Pricing Strategy ──────────────────────────────────────────────────────────
 
 const PRICE_POSITIONS = [
   { id: "penetration", label: "Penetration",  desc: "Price low to capture market share quickly.", color: "#0ea5e9" },
@@ -707,7 +698,6 @@ function PricingCard({ onRemove, isExpanded, onToggle }: CardProps) {
   );
 }
 
-// ── Demand Signals ─────────────────────────────────────────────────────────────
 
 const DEMAND_TYPES = [
   { id: "search",   label: "Search Trend",    icon: "🔍" },
@@ -765,7 +755,6 @@ function DemandCard({ onRemove, isExpanded, onToggle }: CardProps) {
   );
 }
 
-// ── Dispatcher ────────────────────────────────────────────────────────────────
 
 export function EcosystemAccordionCard({ card, isExpanded, onToggle, onRemove }: {
   card: EcosystemCard; isExpanded: boolean; onToggle: () => void; onRemove: () => void;

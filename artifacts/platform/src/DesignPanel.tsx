@@ -38,7 +38,6 @@ export const DESIGN_OPTIONS: DesignOption[] = [
   },
 ];
 
-// ── Sub-card component ──────────────────────────────────────────────────────────
 
 function RecommendationCard({ card }: { card: DesignCard }) {
   const [expanded, setExpanded] = useState(true);
@@ -92,7 +91,6 @@ function RecommendationCard({ card }: { card: DesignCard }) {
   );
 }
 
-// ── Accordion card ──────────────────────────────────────────────────────────────
 
 function DesignAccordionCard({
   option,
@@ -132,7 +130,6 @@ function DesignAccordionCard({
     setCards(result);
   }
 
-  // Derive a stable dep key from all signals
   const depKey = [
     activeFrameworkIds.join(","),
     insightCards.length,
@@ -141,7 +138,6 @@ function DesignAccordionCard({
     notes.slice(0, 100),
   ].join("|");
 
-  // Recompute when expanded and signals change
   useEffect(() => {
     if (!isExpanded) return;
     if (depKey === prevKeyRef.current) return;
@@ -206,7 +202,6 @@ function DesignAccordionCard({
   );
 }
 
-// ── Container ───────────────────────────────────────────────────────────────────
 
 export function DesignPanelContainer({
   activeOptions,

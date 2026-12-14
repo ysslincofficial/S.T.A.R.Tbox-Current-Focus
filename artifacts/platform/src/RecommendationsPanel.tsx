@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { ChevronDown, ChevronRight, X, Check, MapPin, AlertCircle, Zap, Link, ExternalLink } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
+import { apiFetch } from "./lib/api-auth.js";
 import type { InventorySortMode, InsightCard, IngestedFile } from "./WorkspaceContext";
 
 function InsightCardView({ card }: { card: InsightCard }) {
@@ -95,7 +96,6 @@ function GenerateInsightsBody() {
   );
 }
 
-// ── Algorithmic Matched Resources engine ───────────────────────────────────────
 
 const STOPWORDS = new Set([
   "a","an","the","and","or","but","in","on","at","to","for","of","with","by",
@@ -179,7 +179,6 @@ function deriveActions(keywords: Array<{ word: string; count: number }>): string
   return actions;
 }
 
-// ── Resource item type (mirrors backend) ───────────────────────────────────────
 interface ResourceItem {
   id: string;
   title: string;
@@ -228,7 +227,6 @@ function MatchedResourcesBody() {
   const [connStates, setConnStates] = useState<ConnSearchState[]>([]);
   const searchedRef = useRef<string>("");
 
-  // URL connections only
   const urlConns = integrationConnections.filter(
     (c) => c.type === "hyperlink" && c.url
   );
@@ -243,7 +241,6 @@ function MatchedResourcesBody() {
     const terms = buildSearchTerms(brainstormText);
     if (terms.length === 0) return;
 
-    // Initialise states
     const initial: ConnSearchState[] = urlConns.map((conn) => ({
       connId: conn.id,
       label: conn.label,
@@ -254,11 +251,10 @@ function MatchedResourcesBody() {
     }));
     setConnStates(initial);
 
-    // Fire searches in parallel
     urlConns.forEach((conn) => {
       if (!isSupportedUrl(conn.url!)) return;
 
-      fetch("/api/search-resources", {
+      apiFetch("/api/search-resources", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: conn.url, terms }),
@@ -282,7 +278,6 @@ function MatchedResourcesBody() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchKey]);
 
-  // Save found items to Inventory
   useEffect(() => {
     for (const cs of connStates) {
       if (cs.status !== "done") continue;
@@ -306,7 +301,6 @@ function MatchedResourcesBody() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connStates]);
 
-  // ── Empty states ─────────────────────────────────────────────────────────────
   if (!brainstormText.trim()) {
     return (
       <p className="text-[11px] text-gray-400 leading-relaxed">
@@ -469,7 +463,6 @@ export const RECOMMENDATION_OPTIONS: RecommendationOption[] = [
   { id: "geo-support",       label: "Regional Support",       content: "Support organisations and funding sources specific to your location." },
 ];
 
-// ── Org-structure body — fully algorithmic ─────────────────────────────────────
 
 const SORT_META: Record<string, { label: string; icon: string }> = {
   alpha: { label: "A–Z (Alphabetical)", icon: "🔤" },
@@ -483,11 +476,9 @@ function OrgStructureBody({ description }: { description: string }) {
   const [applied, setApplied] = useState(false);
 
   const generate = useCallback(() => {
-    // 1. Date/timeline density in content
     const datePatterns = /\b(january|february|march|april|may|june|july|august|september|october|november|december|\b\d{4}\b|q[1-4]\b|phase \d|timeline|schedule|roadmap|deadline|milestone)\b/gi;
     const dateMatches = (fullText.match(datePatterns) || []).length;
 
-    // 2. File-type diversity from inventory integration texts
     const inventoryText = Object.entries(integrationTexts)
       .filter(([key]) => key.startsWith("inventory"))
       .map(([, v]) => v)
@@ -495,7 +486,6 @@ function OrgStructureBody({ description }: { description: string }) {
     const typeMatches = inventoryText.match(/\[(document|image|video|audio|product|file|note|link|other)\]/g) || [];
     const uniqueTypes = new Set(typeMatches.map((t) => t.slice(1, -1))).size;
 
-    // 3. Framework lens diversity
     const lensCount = new Set(insightCards.map((c) => c.lens)).size;
 
     let mode: InventorySortMode;
@@ -569,7 +559,6 @@ function OrgStructureBody({ description }: { description: string }) {
   );
 }
 
-// ── Empty state ────────────────────────────────────────────────────────────────
 
 function EmptyPipelineNote({ description }: { description: string }) {
   const { brainstormText } = useWorkspace();
@@ -583,7 +572,6 @@ function EmptyPipelineNote({ description }: { description: string }) {
   );
 }
 
-// ── Algorithmic recommendation engine (no AI, fires on content change) ────────
 
 const THEME_CLUSTERS: Array<{ theme: string; keys: string[] }> = [
   { theme: "Funding & Finance",       keys: ["fund","grant","investment","capital","finance","loan","investor","revenue","budget"] },
@@ -728,7 +716,6 @@ function AlgoCardBody({ optionId }: { optionId: string }) {
   return null;
 }
 
-// ── Geo support lookup ─────────────────────────────────────────────────────────
 
 const GEO_SUPPORT: Record<string, { region: string; focus: string; orgs: string[] }> = {
   "south africa":        { region: "Southern Africa",  focus: "SMME development, development finance, youth entrepreneurship", orgs: ["SEDA (Small Enterprise Development Agency)", "IDC (Industrial Development Corporation)", "NEF (National Empowerment Fund)", "NYDA (National Youth Development Agency)", "Business Partners Limited", "Absa Enterprise Development"] },
@@ -780,7 +767,6 @@ function lookupGeoSupport(location: { country?: string; display?: string; city?:
   return null;
 }
 
-// ── Regional support body — geo-aware ─────────────────────────────────────────
 
 function RegionalSupportBody({ description }: { description: string }) {
   const { location, insightCards, ecosystemScores } = useWorkspace();
@@ -849,7 +835,6 @@ function RegionalSupportBody({ description }: { description: string }) {
   );
 }
 
-// ── Ecosystem → Recommendations weighting ─────────────────────────────────────
 
 function weightCard(card: InsightCard, scores: Record<string, number>): number {
   const lens = card.lens.toLowerCase();
@@ -865,7 +850,6 @@ function weightCard(card: InsightCard, scores: Record<string, number>): number {
   return s;
 }
 
-// ── Card body — all view modes ─────────────────────────────────────────────────
 
 function CardBody({ optionId, description }: { optionId: string; description: string }) {
   const { insightCards, ecosystemScores, setTopPriorityLens } = useWorkspace();
@@ -1009,7 +993,6 @@ function CardBody({ optionId, description }: { optionId: string; description: st
   return null;
 }
 
-// ── Accordion card ─────────────────────────────────────────────────────────────
 
 export function RecommendationsAccordionCard({
   option,
