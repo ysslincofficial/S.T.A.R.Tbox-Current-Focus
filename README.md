@@ -317,51 +317,49 @@ This extends the purpose of S.T.A.R.Tbox beyond individual operational improveme
 
 ## 8. Current Technical Architecture
 
-The supplied project structure identifies a TypeScript-based pnpm workspace with separate backend and frontend applications.
+S.T.A.R.Tbox is a TypeScript pnpm workspace with an Express API, a React/Vite frontend, and shared database/schema packages.
 
-### Backend
+### Implemented MVP capabilities
 
-The API server uses:
+- Session creation, document upsert/restore, and notes autosave in SQLite.
+- Inventory persistence in SQLite for insight cards, matched resources, design selections, frameworks, notes, and uploaded files.
+- URL deep scraping with SSRF protection, host/IP validation, pinned DNS, redirect validation, byte caps, and concurrency limits.
+- Framework-filtered AI synthesis through a Groq-first provider layer with rate limiting, concurrency queueing, retries, timeouts, a circuit breaker, and optional Mistral fallback; a single client-side Submit owner.
+- Local deterministic framework selection, ecosystem scoring, recommendations, and design generation.
+- Plain JSON error responses, request validation, mutation authentication, and health check endpoint.
 
-- Node.js and TypeScript
-- Express 5
-- Drizzle ORM
-- Cheerio
-- RSS Parser
-- Pino logging
-- Shared workspace database and API schema packages
+### API
 
-The API is organized into routes for:
+Currently mounted route groups:
 
-| Route module | Functional area |
+| Route | Purpose |
 |---|---|
-| `identity` | Organizational and user identity |
-| `cultural-frameworks` | Cultural framework information |
-| `integrations` | External information-source records |
-| `brainstorm` | Ideas and concept development |
-| `ecosystem` | Resources and ecosystem information |
-| `recommendations` | Recommendations and associated metadata |
-| `design` | Design profiles and specifications |
-| `inventory` | Inventory summaries and storage information |
-| `analyze` | Analysis operations and results |
-| `ai-analyze` | AI-related analysis operations |
-| `search` | Information search |
-| `files` | File-related operations |
-| `health` | Service health |
+| `/api/healthz` | Liveness/health check |
+| `/api/session/*` | Current session, new session, documents, notes |
+| `/api/inventory/*` | List, upsert, delete persisted inventory items |
+| `/api/scrape` | SSRF-protected public URL deep scrape |
+| `/api/search-resources` | Archive.org/Wikipedia/Gutenberg resource search |
+| `/api/synthesize` | Framework-filtered insight-card streaming (SSE) |
+| `/api/ai/status` | AI provider configuration and runtime diagnostics |
+| `/api/frameworks` | Available cultural framework list |
 
-The backend also initiates a search reindexing process at startup, with new items indexed incrementally.
+Unbuilt roadmap features (Action Paths, adaptive memory, outcome tracking, multi-user auth, marketplace, and public profiles) are not implemented.
+
+Mutating API requests require `API_ACCESS_TOKEN` when configured; send it as `Authorization: Bearer <token>` or `X-API-Key`. The frontend uses `VITE_API_ACCESS_TOKEN` for same-origin calls. This is a single-operator gate, not full multi-user authentication.
 
 ### Frontend
 
-The supplied frontend components use React and TypeScript to retrieve and display information from the backend.
+The React/Vite SPA provides the desktop-metaphor workspace with Brainstorm, Framework, Integrations, Ecosystem, Recommendations, Design, Inventory, and Identity panels. API and database connectors are labelled Coming Soon and do not accept or store credentials.
 
-Current interface components include analysis, identity, cultural frameworks, ecosystem, brainstorm, integrations, design, recommendations, and inventory views.
+### Running
 
-These components provide the foundation for presenting the different categories of information examined by the platform.
+```bash
+pnpm install
+pnpm --filter @workspace/api-server run dev
+PORT=5000 BASE_PATH=/ pnpm --filter @workspace/platform run dev
+```
 
-The final user-interface structure is not yet established.
-
----
+See `.env.example` for configuration. `GET /api/healthz` returns `{"status":"ok"}`.
 
 ## 9. Development Scope and Roadmap
 

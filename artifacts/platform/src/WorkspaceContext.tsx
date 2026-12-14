@@ -1,4 +1,13 @@
 import { createContext, useContext, useState, useCallback, useMemo, useEffect, useRef, ReactNode } from "react";
+import {
+  deleteInventoryRow,
+  fetchInventoryRows,
+  inventoryPayload,
+  inventoryRowToRecord,
+  putInventoryRow,
+  type InventoryStructured,
+} from "./lib/inventory-persistence.js";
+import { apiFetch } from "./lib/api-auth.js";
 
 export interface IngestedFile {
   id: string;
@@ -12,6 +21,7 @@ export interface IngestedFile {
   status: "processing" | "ready" | "info";
   wordCount: number;
   charCount: number;
+  structured?: InventoryStructured;
 }
 
 // ── Document Store ──────────────────────────────────────────────────────────
@@ -51,6 +61,7 @@ export interface ScrapeResult {
   addedAt: number;
   error?: string;
   deep?: ScrapeDeepSummary;
+  truncated?: boolean;
 }
 
 export interface IntegrationConnection {
@@ -140,8 +151,8 @@ interface WorkspaceContextValue {
   // ── Integration connections payload ──────────────────────────────────────────
   integrationConnectionsPayload: {
     hyperlinks: Array<{ label: string; url: string }>;
-    apis: Array<{ label: string; keyPreview: string }>;
-    databases: Array<{ label: string; host: string; port: string; dbName: string; username: string }>;
+    apis: Array<{ label: string }>;
+    databases: Array<{ label: string }>;
     totalCount: number;
   };
   // ── Session ─────────────────────────────────────────────────────────────────
@@ -232,18 +243,84 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [topPriorityLens, setTopPriorityLensState] = useState<string | null>(null);
   const [designSignal, setDesignSignalState] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [inventoryReady, setInventoryReady] = useState(false);
   const notesDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inventoryReadyRef = useRef(false);
+  const inventoryFilesRef = useRef<IngestedFile[]>([]);
+  const sessionIdRef = useRef<string | null>(null);
+  const pendingInventoryWritesRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const inventorySignaturesRef = useRef(new Map<string, string>());
 
-  // ── Session init: load or create session, then restore documents + notes ───
+  const commitInventoryFiles = useCallback((updater: (prev: IngestedFile[]) => IngestedFile[]) => {
+    const next = updater(inventoryFilesRef.current);
+    inventoryFilesRef.current = next;
+    setInventoryFiles(next);
+  }, []);
+
+  const cancelInventoryWrite = useCallback((id: string) => {
+    const pending = pendingInventoryWritesRef.current.get(id);
+    if (pending) {
+      clearTimeout(pending);
+      pendingInventoryWritesRef.current.delete(id);
+    }
+  }, []);
+
+  const scheduleInventoryWrite = useCallback((file: IngestedFile) => {
+    if (!inventoryReadyRef.current || !sessionIdRef.current) return;
+    const signature = JSON.stringify(inventoryPayload(file, sessionIdRef.current));
+    if (inventorySignaturesRef.current.get(file.id) === signature) return;
+
+    cancelInventoryWrite(file.id);
+    const timer = setTimeout(() => {
+      pendingInventoryWritesRef.current.delete(file.id);
+      const sid = sessionIdRef.current;
+      if (!sid || !inventoryReadyRef.current) return;
+      putInventoryRow(file.id, file, sid)
+        .then(() => inventorySignaturesRef.current.set(file.id, signature))
+        .catch(() => {});
+    }, 250);
+    pendingInventoryWritesRef.current.set(file.id, timer);
+  }, [cancelInventoryWrite]);
+
+  const persistInventoryFile = useCallback((file: IngestedFile) => {
+    commitInventoryFiles((prev) =>
+      prev.some((item) => item.id === file.id)
+        ? prev.map((item) => (item.id === file.id ? file : item))
+        : [...prev, file]
+    );
+    scheduleInventoryWrite(file);
+  }, [commitInventoryFiles, scheduleInventoryWrite]);
+
+  const dropInventoryFile = useCallback((id: string) => {
+    cancelInventoryWrite(id);
+    inventorySignaturesRef.current.delete(id);
+    const removed = inventoryFilesRef.current.find((item) => item.id === id);
+    if (removed?.blobUrl) URL.revokeObjectURL(removed.blobUrl);
+    commitInventoryFiles((prev) => prev.filter((item) => item.id !== id));
+    deleteInventoryRow(id).catch(() => {});
+  }, [cancelInventoryWrite, commitInventoryFiles]);
+
+  const syncInventoryGroup = useCallback((prefix: string, entries: IngestedFile[]) => {
+    if (!inventoryReadyRef.current) return;
+    const desiredIds = new Set(entries.map((entry) => entry.id));
+    inventoryFilesRef.current
+      .filter((item) => item.id.startsWith(prefix) && !desiredIds.has(item.id))
+      .forEach((item) => dropInventoryFile(item.id));
+    entries.forEach((entry) => persistInventoryFile(entry));
+  }, [dropInventoryFile, persistInventoryFile]);
+
   useEffect(() => {
-    fetch("/api/session/current")
+    let active = true;
+    apiFetch("/api/session/current")
       .then((r) => r.json())
       .then(async (session: { id: string }) => {
+        if (!active) return;
         setSessionId(session.id);
+        sessionIdRef.current = session.id;
 
         const [docsRes, notesRes] = await Promise.all([
-          fetch(`/api/session/${session.id}/documents`),
-          fetch(`/api/session/${session.id}/notes`),
+          apiFetch(`/api/session/${session.id}/documents`),
+          apiFetch(`/api/session/${session.id}/notes`),
         ]);
         const docs: Array<{
           id: string; name: string; mimeType: string; size: number;
@@ -251,6 +328,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         }> = await docsRes.json();
         const { content: savedNotes }: { content: string } = await notesRes.json();
 
+        if (!active) return;
         if (docs.length > 0) {
           setIngestedFiles(
             docs.map((d) => ({
@@ -269,18 +347,64 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           );
         }
         if (savedNotes) setNotesState(savedNotes);
+
+        try {
+          const rows = await fetchInventoryRows();
+          if (!active) return;
+          const visibleRows = rows.filter((row) => !row.sessionId || row.sessionId === session.id);
+          const records = visibleRows
+            .map(inventoryRowToRecord)
+            .filter((record): record is NonNullable<typeof record> => record !== null);
+          const restoredFiles: IngestedFile[] = records.map((record) => ({
+            ...record.file,
+            dataUrl: null,
+            blobUrl: null,
+          }));
+          commitInventoryFiles(() => restoredFiles);
+          inventorySignaturesRef.current.clear();
+          restoredFiles.forEach((file) => {
+            inventorySignaturesRef.current.set(
+              file.id,
+              JSON.stringify(inventoryPayload(file, session.id)),
+            );
+          });
+
+          const restoredInsights = records.flatMap((record) =>
+            record.file.structured?.kind === "insight" ? [record.file.structured.card] : []
+          );
+          const restoredStyles = records.flatMap((record) =>
+            record.file.structured?.kind === "style" ? [record.file.structured.card] : []
+          );
+          const restoredFrameworks = records.flatMap((record) =>
+            record.file.structured?.kind === "frameworks" ? record.file.structured.ids : []
+          );
+          if (restoredInsights.length) setInsightCardsState(restoredInsights);
+          if (restoredStyles.length) setPersonalStyleCardsState(restoredStyles);
+          if (restoredFrameworks.length) setActiveFrameworkIds(restoredFrameworks);
+        } catch {
+          if (active) commitInventoryFiles(() => []);
+        } finally {
+          if (active) {
+            inventoryReadyRef.current = true;
+            setInventoryReady(true);
+          }
+        }
       })
       .catch(() => {});
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [commitInventoryFiles]);
 
   // ── Auto-inventory: notes ─────────────────────────────────────────────────
   useEffect(() => {
+    if (!inventoryReady) return;
     if (!notes.trim()) {
-      setInventoryFiles((prev) => prev.filter((f) => f.id !== "note-workspace"));
+      dropInventoryFile("note-workspace");
       return;
     }
     const wc = notes.trim().split(/\s+/).length;
-    const entry: IngestedFile = {
+    syncInventoryGroup("note-", [{
       id: "note-workspace",
       categoryId: "notes",
       name: "Workspace Notes",
@@ -292,71 +416,62 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       status: "ready",
       wordCount: wc,
       charCount: notes.length,
-    };
-    setInventoryFiles((prev) => {
-      const exists = prev.find((f) => f.id === "note-workspace");
-      if (exists) return prev.map((f) => (f.id === "note-workspace" ? entry : f));
-      return [...prev, entry];
-    });
-  }, [notes]);
+    }]);
+  }, [notes, inventoryReady, dropInventoryFile, syncInventoryGroup]);
 
   // ── Auto-inventory: insight cards (Synthesize) ────────────────────────────
   useEffect(() => {
-    setInventoryFiles((prev) => {
-      const filtered = prev.filter((f) => !f.id.startsWith("insight-"));
-      const newEntries: IngestedFile[] = insightCards.map((card) => {
-        const content = `${card.title}\n\nLens: ${card.lens}\n\nFinding: ${card.finding}\n\nAction: ${card.action}\n\nTension: ${card.tension}`;
-        return {
-          id: `insight-${card.id}`,
-          categoryId: "synthesis",
-          name: `${card.lens}: ${card.title}`,
-          mimeType: "text/plain",
-          size: content.length,
-          content,
-          dataUrl: null,
-          blobUrl: null,
-          status: "ready",
-          wordCount: content.trim().split(/\s+/).length,
-          charCount: content.length,
-        };
-      });
-      return [...filtered, ...newEntries];
-    });
-  }, [insightCards]);
+    if (!inventoryReady) return;
+    syncInventoryGroup("insight-", insightCards.map((card) => {
+      const content = `${card.title}\n\nLens: ${card.lens}\n\nFinding: ${card.finding}\n\nAction: ${card.action}\n\nTension: ${card.tension}`;
+      return {
+        id: `insight-${card.id}`,
+        categoryId: "synthesis",
+        name: `${card.lens}: ${card.title}`,
+        mimeType: "text/plain",
+        size: content.length,
+        content,
+        dataUrl: null,
+        blobUrl: null,
+        status: "ready" as const,
+        wordCount: content.trim().split(/\s+/).length,
+        charCount: content.length,
+        structured: { kind: "insight" as const, card },
+      };
+    }));
+  }, [insightCards, inventoryReady, syncInventoryGroup]);
 
   // ── Auto-inventory: personal style cards (Design) ─────────────────────────
   useEffect(() => {
-    setInventoryFiles((prev) => {
-      const filtered = prev.filter((f) => !f.id.startsWith("style-"));
-      const newEntries: IngestedFile[] = personalStyleCards.map((card) => {
-        const content = `${card.dimension}\n\n${card.recommendation}\n\nRationale: ${card.rationale}\n\nSignals: ${card.signals.join(", ")}`;
-        return {
-          id: `style-${card.id}`,
-          categoryId: "design",
-          name: `Style: ${card.dimension}`,
-          mimeType: "text/plain",
-          size: content.length,
-          content,
-          dataUrl: null,
-          blobUrl: null,
-          status: "ready",
-          wordCount: content.trim().split(/\s+/).length,
-          charCount: content.length,
-        };
-      });
-      return [...filtered, ...newEntries];
-    });
-  }, [personalStyleCards]);
+    if (!inventoryReady) return;
+    syncInventoryGroup("style-", personalStyleCards.map((card) => {
+      const content = `${card.dimension}\n\n${card.recommendation}\n\nRationale: ${card.rationale}\n\nSignals: ${card.signals.join(", ")}`;
+      return {
+        id: `style-${card.id}`,
+        categoryId: "design",
+        name: `Style: ${card.dimension}`,
+        mimeType: "text/plain",
+        size: content.length,
+        content,
+        dataUrl: null,
+        blobUrl: null,
+        status: "ready" as const,
+        wordCount: content.trim().split(/\s+/).length,
+        charCount: content.length,
+        structured: { kind: "style" as const, card },
+      };
+    }));
+  }, [personalStyleCards, inventoryReady, syncInventoryGroup]);
 
   // ── Auto-inventory: active framework selections (Framework) ───────────────
   useEffect(() => {
+    if (!inventoryReady) return;
     if (!activeFrameworkIds.length) {
-      setInventoryFiles((prev) => prev.filter((f) => f.id !== "frameworks-selection"));
+      dropInventoryFile("frameworks-selection");
       return;
     }
     const content = `Active Frameworks:\n${activeFrameworkIds.join("\n")}`;
-    const wc = content.trim().split(/\s+/).length;
-    const entry: IngestedFile = {
+    syncInventoryGroup("frameworks-", [{
       id: "frameworks-selection",
       categoryId: "frameworks",
       name: "Active Frameworks",
@@ -366,15 +481,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       dataUrl: null,
       blobUrl: null,
       status: "ready",
-      wordCount: wc,
+      wordCount: content.trim().split(/\s+/).length,
       charCount: content.length,
-    };
-    setInventoryFiles((prev) => {
-      const exists = prev.find((f) => f.id === "frameworks-selection");
-      if (exists) return prev.map((f) => (f.id === "frameworks-selection" ? entry : f));
-      return [...prev, entry];
-    });
-  }, [activeFrameworkIds]);
+      structured: { kind: "frameworks", ids: activeFrameworkIds },
+    }]);
+  }, [activeFrameworkIds, inventoryReady, dropInventoryFile, syncInventoryGroup]);
 
   // ── Persist integration connections + scrape results to localStorage ─────────
   useEffect(() => {
@@ -384,7 +495,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const toStore: Record<string, ScrapeResult> = {};
     Object.entries(scrapeResults).forEach(([k, v]) => {
-      toStore[k] = { ...v, text: v.text.slice(0, 50000) };
+      toStore[k] = {
+        ...v,
+        text: v.text.slice(0, 50000),
+        truncated: v.text.length > 50000,
+      };
     });
     localStorage.setItem("startbox:scrapes", JSON.stringify(toStore));
   }, [scrapeResults]);
@@ -400,9 +515,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   // ── Start a fresh session (clears current workspace) ────────────────────────
   const newSession = useCallback(async () => {
-    const res = await fetch("/api/session/new", { method: "POST" });
+    const res = await apiFetch("/api/session/new", { method: "POST" });
     const session: { id: string } = await res.json();
     setSessionId(session.id);
+    sessionIdRef.current = session.id;
+    inventorySignaturesRef.current.clear();
+    inventoryFilesRef.current.forEach((item) => {
+      if (item.blobUrl) URL.revokeObjectURL(item.blobUrl);
+    });
+    ingestedFiles.forEach((item) => {
+      if (item.blobUrl) URL.revokeObjectURL(item.blobUrl);
+    });
+    commitInventoryFiles(() => []);
     setIngestedFiles([]);
     setNotesState("");
     setIntegrationTextsState({});
@@ -413,11 +537,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setTopPriorityLensState(null);
     setDesignSignalState(null);
     setInventorySortModeState(null);
-    setInventoryFiles([]);
     setScrapeResultsState({});
     localStorage.removeItem("startbox:connections");
     localStorage.removeItem("startbox:scrapes");
-  }, []);
+  }, [commitInventoryFiles, ingestedFiles]);
 
   const addFile = useCallback((file: IngestedFile) => {
     setIngestedFiles((prev) => {
@@ -426,15 +549,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       return [...prev, file];
     });
     if (file.status === "ready" || file.status === "info") {
-      setInventoryFiles((prev) =>
-        prev.find((f) => f.id === file.id)
-          ? prev.map((f) => (f.id === file.id ? file : f))
-          : [...prev, file]
-      );
+      persistInventoryFile(file);
     }
     setSessionId((sid) => {
       if (sid) {
-        fetch(`/api/session/${sid}/documents/${file.id}`, {
+        apiFetch(`/api/session/${sid}/documents/${file.id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -450,17 +569,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       return sid;
     });
-  }, []);
+  }, [persistInventoryFile]);
 
   const removeFile = useCallback((id: string) => {
+    const removed = ingestedFiles.find((f) => f.id === id);
+    if (removed?.blobUrl) URL.revokeObjectURL(removed.blobUrl);
     setIngestedFiles((prev) => prev.filter((f) => f.id !== id));
+    dropInventoryFile(id);
     setSessionId((sid) => {
       if (sid) {
-        fetch(`/api/session/${sid}/documents/${id}`, { method: "DELETE" }).catch(() => {});
+        apiFetch(`/api/session/${sid}/documents/${id}`, { method: "DELETE" }).catch(() => {});
       }
       return sid;
     });
-  }, []);
+  }, [dropInventoryFile, ingestedFiles]);
 
   const setNotes = useCallback((value: string) => {
     setNotesState(value);
@@ -468,7 +590,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     notesDebounceRef.current = setTimeout(() => {
       setSessionId((sid) => {
         if (sid) {
-          fetch(`/api/session/${sid}/notes`, {
+          apiFetch(`/api/session/${sid}/notes`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ content: value }),
@@ -517,11 +639,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const setPersonalStyleCards = useCallback((cards: PersonalStyleCard[]) => setPersonalStyleCardsState(cards), []);
   const setInventorySortMode = useCallback((mode: InventorySortMode | null) => setInventorySortModeState(mode), []);
   const addToInventory = useCallback((file: IngestedFile) => {
-    setInventoryFiles((prev) => prev.find((f) => f.id === file.id) ? prev : [...prev, file]);
-  }, []);
+    persistInventoryFile(file);
+  }, [persistInventoryFile]);
   const removeFromInventory = useCallback((id: string) => {
-    setInventoryFiles((prev) => prev.filter((f) => f.id !== id));
-  }, []);
+    dropInventoryFile(id);
+  }, [dropInventoryFile]);
   const setLocation = useCallback((loc: GeoLocation | null) => setLocationState(loc), []);
   const setEcosystemScore = useCallback((key: string, value: number) => {
     setEcosystemScoresState((prev) => ({ ...prev, [key]: value }));
@@ -575,16 +697,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       .map((c) => ({ label: c.label, url: c.url ?? "" }));
     const apis = integrationConnections
       .filter((c) => c.type === "api")
-      .map((c) => ({ label: c.label, keyPreview: c.keyPreview ?? "" }));
+      .map((c) => ({ label: c.label }));
     const databases = integrationConnections
       .filter((c) => c.type === "database")
-      .map((c) => ({
-        label: c.label,
-        host: c.host ?? "",
-        port: c.port ?? "",
-        dbName: c.dbName ?? "",
-        username: c.username ?? "",
-      }));
+      .map((c) => ({ label: c.label }));
     return { hyperlinks, apis, databases, totalCount: integrationConnections.length };
   }, [integrationConnections]);
 
@@ -599,14 +715,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (integrationConnectionsPayload.apis.length) {
       lines.push("=== Connected APIs ===");
       integrationConnectionsPayload.apis.forEach((a) =>
-        lines.push(`${a.label} (API key: ${a.keyPreview})`)
+        lines.push(`${a.label} (connection details withheld)`)
       );
     }
     if (integrationConnectionsPayload.databases.length) {
       lines.push("=== Connected Databases ===");
       integrationConnectionsPayload.databases.forEach((d) =>
         lines.push(
-          `${d.label}: ${d.host}${d.port ? `:${d.port}` : ""}${d.dbName ? `/${d.dbName}` : ""}${d.username ? ` (user: ${d.username})` : ""}`
+          `${d.label} (connection details withheld)`
         )
       );
     }
@@ -634,7 +750,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return text.replace(/[^\w\s]/g, "").split(/\s+/).map((w) => w.toLowerCase()).filter((w) => w && !stopWords.has(w)).slice(0, 8);
       };
       const terms = buildSearchTerms(brainstormText);
-      fetch("/api/search-resources", {
+      apiFetch("/api/search-resources", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: conn.url, terms }),

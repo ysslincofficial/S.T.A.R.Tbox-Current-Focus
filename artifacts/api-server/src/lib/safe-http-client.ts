@@ -9,7 +9,6 @@ export { SsrfError } from "./ssrf-policy.js";
 export interface SafeFetchOptions {
   timeoutMs?: number;
   maxBytes?: number;
-  authToken?: string;
 }
 
 export interface SafeResponse {
@@ -104,7 +103,7 @@ function mapError(err: Error): SsrfError {
 
 async function requestOnce(
   target: ValidatedTarget,
-  opts: { timeoutMs: number; maxBytes: number; authToken?: string },
+  opts: { timeoutMs: number; maxBytes: number },
 ): Promise<RawResponse> {
   const isHttps = target.protocol === "https:";
   const requestFn = (isHttps ? https.request : http.request) as typeof https.request;
@@ -118,17 +117,6 @@ async function requestOnce(
     "Accept-Encoding": "identity",
     Connection: "close",
   };
-
-  // Credentials are rebuilt per hop and only granted to configured hosts,
-  // so a cross-hop redirect can never inherit the Authorization header.
-  // Never send credentials over plain HTTP.
-  if (
-    opts.authToken &&
-    target.protocol === "https:" &&
-    policy.credentialHosts.has(target.hostname)
-  ) {
-    headers.Authorization = `Bearer ${opts.authToken}`;
-  }
 
   const requestOptions: https.RequestOptions & { autoSelectFamily?: boolean } = {
     hostname: target.hostname,
@@ -223,7 +211,7 @@ export async function safeFetch(
   const maxBytes = Math.max(1, Math.floor(opts.maxBytes ?? 2 * 1024 * 1024));
   const startTime = Date.now();
 
-  const budget = { timeoutMs, maxBytes, authToken: opts.authToken };
+  const budget = { timeoutMs, maxBytes };
 
   let current = rawUrl;
 

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, inventoryItems } from "@workspace/db";
-import { eq, desc } from "drizzle-orm";
+import { eq, and, desc } from "drizzle-orm";
 import { DEFAULT_PROJECT_ID } from "../lib/seed";
 import { validate } from "../lib/validate.js";
 import { inventoryItemSchema } from "../lib/validation.js";
@@ -60,7 +60,7 @@ router.put(
 
 // ── DELETE /api/inventory/:id ──────────────────────────────────────────────
 router.delete("/inventory/:id", async (req, res) => {
-  await db.delete(inventoryItems).where(eq(inventoryItems.id, req.params.id));
+  await db.delete(inventoryItems).where(and(eq(inventoryItems.id, req.params.id as string), eq(inventoryItems.projectId, DEFAULT_PROJECT_ID)));
   res.json({ ok: true });
 });
 

@@ -4,7 +4,7 @@ import { eq, and, desc } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { DEFAULT_PROJECT_ID } from "../lib/seed";
 import { validate } from "../lib/validate.js";
-import { seedSessionDocumentsDocIdSchema, sessionNotesSchema } from "../lib/validation.js";
+import { seedSessionDocumentsDocIdSchema, sessionIdParamSchema, sessionNotesSchema } from "../lib/validation.js";
 
 const router = Router();
 
@@ -65,11 +65,11 @@ router.post("/session/new", async (_req, res) => {
 });
 
 // ── GET /api/session/:id/documents ─────────────────────────────────────────
-router.get("/session/:id/documents", async (req, res) => {
+router.get("/session/:id/documents", validate(sessionIdParamSchema), async (req, res) => {
   const rows = await db
     .select()
     .from(documents)
-    .where(eq(documents.sessionId, req.params.id));
+    .where(eq(documents.sessionId, req.params.id as string));
 
   res.json(rows);
 });
@@ -97,13 +97,13 @@ router.put(
 });
 
 // ── DELETE /api/session/:id/documents/:docId ───────────────────────────────
-router.delete("/session/:id/documents/:docId", async (req, res) => {
+router.delete("/session/:id/documents/:docId", validate(seedSessionDocumentsDocIdSchema), async (req, res) => {
   await db
     .delete(documents)
     .where(
       and(
-        eq(documents.id, req.params.docId),
-        eq(documents.sessionId, req.params.id),
+        eq(documents.id, req.params.docId as string),
+        eq(documents.sessionId, req.params.id as string),
       ),
     );
 
@@ -111,11 +111,11 @@ router.delete("/session/:id/documents/:docId", async (req, res) => {
 });
 
 // ── GET /api/session/:id/notes ─────────────────────────────────────────────
-router.get("/session/:id/notes", async (req, res) => {
+router.get("/session/:id/notes", validate(sessionIdParamSchema), async (req, res) => {
   const [row] = await db
     .select()
     .from(sessionNotes)
-    .where(eq(sessionNotes.sessionId, req.params.id))
+    .where(eq(sessionNotes.sessionId, req.params.id as string))
     .limit(1);
 
   res.json({ content: row?.content ?? "" });

@@ -1,4 +1,5 @@
 import app from "./app";
+import { getAiStatus } from "./lib/ai-provider";
 import { logger } from "./lib/logger";
 import { seedDefaultProfile } from "./lib/seed";
 
@@ -9,10 +10,22 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-if (!process.env["MISTRAL_API_KEY"]) {
+const aiStatus = getAiStatus();
+const configuredProviders = aiStatus.providers.filter((provider) => provider.configured);
+
+if (configuredProviders.length === 0) {
   logger.warn(
-    "MISTRAL_API_KEY is not set — AI synthesis/intelligence endpoints will fail with 401. " +
-      "Copy .env.example to .env at the repo root and add a key from https://console.mistral.ai",
+    "No AI provider is configured — AI synthesis will fail. " +
+      "Copy .env.example to .env at the repo root and add GROQ_API_KEY (or MISTRAL_API_KEY).",
+  );
+} else {
+  logger.info(
+    {
+      provider: aiStatus.provider,
+      fallbackEnabled: aiStatus.fallbackEnabled,
+      configured: configuredProviders.map((provider) => provider.provider),
+    },
+    "AI provider ready",
   );
 }
 

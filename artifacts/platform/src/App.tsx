@@ -14,6 +14,7 @@ import { DesignPanelContainer, DESIGN_OPTIONS } from "./DesignPanel";
 import { InventoryContent, INVENTORY_OPTIONS, type SortMode } from "./InventoryPanel";
 import { IdentityAccordionCard, IDENTITY_OPTIONS } from "./IdentityPanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
+import { apiFetch } from "./lib/api-auth.js";
 
 // ── Keyword tables for algorithmic panel connections (no AI) ──────────────────
 
@@ -234,7 +235,7 @@ function PipelineBridge() {
 
     (async () => {
       try {
-        const response = await fetch("/api/synthesize", {
+        const response = await apiFetch("/api/synthesize", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ content: fullText.slice(0, 12000), frameworks }),
@@ -699,7 +700,7 @@ function AppInner() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const { location, setLocation, triggerSubmit, synthesisLoading, synthesisError, fullText } = useWorkspace();
+  const { location, setLocation, triggerSubmit, synthesisLoading, synthesisError, fullText, newSession } = useWorkspace();
 
 
   const enableAutoIntegrate = useCallback(() => {
@@ -881,6 +882,15 @@ function AppInner() {
             )}
             <button
               onClick={() => {
+                void newSession();
+              }}
+              title="Start a clean workspace"
+              className="flex items-center gap-1 px-2.5 py-1 text-xs border border-gray-200 rounded hover:bg-gray-50 text-gray-600"
+            >
+              <RefreshCw size={11} /> New Session
+            </button>
+            <button
+              onClick={() => {
                 if (synthesisLoading || !fullText.trim()) return;
                 enableAutoIntegrate();
                 triggerSubmit();
@@ -899,6 +909,19 @@ function AppInner() {
             </button>
           </div>
         </div>
+
+        {(synthesisError || fullText.length > 12000) && (
+          <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-[11px] border-b border-gray-200 bg-gray-50">
+            {synthesisError && (
+              <span className="text-red-600">AI request failed: {synthesisError}</span>
+            )}
+            {fullText.length > 12000 && (
+              <span className="text-amber-700">
+                Only the first 12,000 characters are analysed. Remove content to include the rest.
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Canvas — gray desktop where windows live */}
         <div className="relative flex-1 min-h-0 bg-gray-100 overflow-hidden">

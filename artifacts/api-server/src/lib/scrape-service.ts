@@ -1,11 +1,6 @@
-import { createHash } from "node:crypto";
 import { db, scrapedPages } from "@workspace/db";
 import { randomUUID } from "crypto";
-import {
-  SsrfError,
-  normalizeHost,
-  policy,
-} from "./ssrf-policy.js";
+import { SsrfError } from "./ssrf-policy.js";
 import { safeFetch, safeFetchOrNull } from "./safe-http-client.js";
 
 // ── Result contract (kept identical for the platform UI) ──────────────────────
@@ -74,7 +69,6 @@ export interface ScrapeResult {
 
 export interface ScrapeInput {
   targetUrl: string;
-  apiKey?: string;
 }
 
 const MAX_URL_LENGTH = 2048;
@@ -95,16 +89,10 @@ export function parseScrapeInput(body: unknown): ScrapeInput {
     throw new SsrfError("invalid_url", "Invalid URL");
   }
 
-  // Reject header injection at the boundary. A key is only ever forwarded to a
-  // granted host (see doScrape), never to an arbitrary caller-supplied URL.
-  if (
-    typeof b.apiKey !== "string" ||
-    b.apiKey.length > 512 ||
-    /[\r\n]/.test(b.apiKey)
-  ) {
-    throw new SsrfError("invalid_url", "Invalid API key format");
+  if ("apiKey" in b) {
+    throw new SsrfError("invalid_url", "External API keys are not accepted");
   }
-  return { targetUrl, apiKey: b.apiKey };
+  return { targetUrl };
 }
 
 // ── Pure extraction helpers ───────────────────────────────────────────────────
@@ -548,28 +536,11 @@ async function fetchImageAsBase64(url: string): Promise<{ dataUrl: string; mimeT
 // ── Orchestration ─────────────────────────────────────────────────────────────
 
 async function doScrape(input: ScrapeInput, cacheKey: string): Promise<ScrapeResult> {
-  const { targetUrl, apiKey } = input;
-
-  // A supplied key is only forwarded to explicitly granted hosts.
-  // When no credential hosts are configured, allow forwarding to the
-  // initial target host only (not cross-host).
-  if (apiKey) {
-    const targetHost = normalizeHost(new URL(targetUrl).hostname);
-    if (
-      policy.credentialHosts.size > 0 &&
-      !policy.credentialHosts.has(targetHost)
-    ) {
-      throw new SsrfError(
-        "credential_host_not_allowed",
-        "Authenticated scraping is not enabled for this host",
-      );
-    }
-  }
+  const { targetUrl } = input;
 
   const main = await safeFetch(targetUrl, {
     timeoutMs: 20000,
     maxBytes: 5 * 1024 * 1024,
-    authToken: apiKey,
   });
   if (!main.ok) {
     throw new SsrfError("network_failure", `Upstream returned HTTP ${main.status}`);
@@ -780,25 +751,16 @@ const cache = new Map<string, CacheEntry>();
 const inflight = new Map<string, Promise<ScrapeResult>>();
 
 function makeCacheKey(input: ScrapeInput): string {
-  let normalized: string;
   try {
-    normalized = new URL(input.targetUrl.trim()).href;
+    return new URL(input.targetUrl.trim()).href;
   } catch {
-    normalized = input.targetUrl.trim();
+    return input.targetUrl.trim();
   }
-  const credential = input.apiKey
-    ? createHash("sha256").update(input.apiKey).digest("hex").slice(0, 16)
-    : "anon";
-  return `${normalized}|${credential}`;
 }
 
 function remember(key: string, value: ScrapeResult): void {
   if (cacheTtlMs === 0) return;
   if (Buffer.byteLength(JSON.stringify(value)) > CACHE_MAX_ENTRY_BYTES) return;
-  // Never cache authenticated results: a revoked key could still retrieve
-  // stale data from the cache. Only anonymous results are cacheable.
-  const lastPart = key.split("|").pop();
-  if (lastPart !== "anon") return;
   cache.delete(key);
   cache.set(key, { expiresAt: Date.now() + cacheTtlMs, value });
   while (cache.size > CACHE_MAX_ENTRIES) {

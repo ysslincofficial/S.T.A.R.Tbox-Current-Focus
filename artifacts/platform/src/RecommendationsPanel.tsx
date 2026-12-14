@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { ChevronDown, ChevronRight, X, Check, MapPin, AlertCircle, Zap, Link, ExternalLink } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
+import { apiFetch } from "./lib/api-auth.js";
 import type { InventorySortMode, InsightCard, IngestedFile } from "./WorkspaceContext";
 
 function InsightCardView({ card }: { card: InsightCard }) {
@@ -258,7 +259,7 @@ function MatchedResourcesBody() {
     urlConns.forEach((conn) => {
       if (!isSupportedUrl(conn.url!)) return;
 
-      fetch("/api/search-resources", {
+      apiFetch("/api/search-resources", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: conn.url, terms }),

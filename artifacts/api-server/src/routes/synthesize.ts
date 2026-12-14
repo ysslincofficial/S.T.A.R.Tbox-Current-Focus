@@ -1,9 +1,83 @@
 import { Router, type IRouter } from "express";
-import { getMistral, MISTRAL_MODEL, normalizeAiError } from "../lib/mistral.js";
+import {
+  abortError,
+  getAiProvider,
+  getAiStatus,
+  normalizeAiError,
+} from "../lib/ai-provider.js";
 import { validate } from "../lib/validate.js";
 import { synthesizeSchema } from "../lib/validation.js";
 
 const router: IRouter = Router();
+
+interface InsightCard {
+  id: string;
+  title: string;
+  lens: string;
+  finding: string;
+  action: string;
+  tension: string;
+}
+
+function asText(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function sanitizeCards(value: unknown): InsightCard[] {
+  if (!Array.isArray(value)) return [];
+  const cards: InsightCard[] = [];
+
+  for (const item of value) {
+    if (cards.length >= 18) break;
+    if (typeof item !== "object" || item === null) continue;
+    const record = item as Record<string, unknown>;
+    const title = asText(record.title).slice(0, 160);
+    const finding = asText(record.finding).slice(0, 1200);
+    if (!title || !finding) continue;
+
+    cards.push({
+      id: asText(record.id).slice(0, 120) || `card-${cards.length + 1}`,
+      title,
+      lens: asText(record.lens).slice(0, 120) || "Analysis",
+      finding,
+      action: asText(record.action).slice(0, 800),
+      tension: asText(record.tension).slice(0, 800),
+    });
+  }
+
+  return cards;
+}
+
+function parseCards(response: string): InsightCard[] {
+  const trimmed = response.trim();
+  if (trimmed.startsWith("[")) {
+    try {
+      const cards = sanitizeCards(JSON.parse(trimmed));
+      if (cards.length > 0) return cards;
+    } catch {}
+  }
+
+  for (const match of response.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) {
+    try {
+      const cards = sanitizeCards(JSON.parse(match[1] ?? ""));
+      if (cards.length > 0) return cards;
+    } catch {
+      continue;
+    }
+  }
+
+  const start = response.indexOf("[");
+  const end = response.lastIndexOf("]");
+  if (start !== -1 && end > start) {
+    try {
+      return sanitizeCards(JSON.parse(response.slice(start, end + 1)));
+    } catch {
+      return [];
+    }
+  }
+
+  return [];
+}
 
 const CULTURAL_FRAMEWORKS: Record<string, string> = {
   "Systems Thinking": "Analyse through the lens of interconnected systems, feedback loops, leverage points, and emergent behaviour. Look for non-linear relationships and unintended consequences.",
@@ -84,47 +158,62 @@ Return all insight cards as a single JSON array covering every framework above.`
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
 
+  const provider = getAiProvider();
+  const controller = new AbortController();
+  const onClose = (): void => {
+    if (!res.writableEnded) controller.abort(abortError(provider.name));
+  };
+  res.on("close", onClose);
+
   try {
     const maxTokens = Math.min(4096, frameworkList.length * 500 + 500);
 
-    const stream = await getMistral().chat.stream({
-      model: MISTRAL_MODEL,
-      maxTokens: maxTokens,
+    let fullResponse = "";
+    for await (const event of provider.streamCompletion({
+      model: provider.model,
+      maxTokens,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
       ],
-    });
-
-    let fullResponse = "";
-    for await (const event of stream) {
-      const delta = event.data.choices[0]?.delta?.content;
-      if (delta) {
-        fullResponse += delta;
-        res.write(`data: ${JSON.stringify({ chunk: delta })}\n\n`);
-      }
+      signal: controller.signal,
+    })) {
+      fullResponse += event.delta;
+      res.write(`data: ${JSON.stringify({ chunk: event.delta })}\n\n`);
     }
 
-    const jsonMatch = fullResponse.match(/\[[\s\S]*\]/);
-    if (jsonMatch) {
-      try {
-        const cards = JSON.parse(jsonMatch[0]);
-        res.write(`data: ${JSON.stringify({ done: true, cards })}\n\n`);
-      } catch {
-        res.write(`data: ${JSON.stringify({ done: true, cards: [] })}\n\n`);
-      }
-    } else {
-      res.write(`data: ${JSON.stringify({ done: true, cards: [] })}\n\n`);
+    const cards = parseCards(fullResponse);
+    if (!res.writableEnded) {
+      res.write(`data: ${JSON.stringify({ done: true, cards })}\n\n`);
+      res.end();
     }
-    res.end();
   } catch (err) {
-    const normalized = normalizeAiError(err);
+    const normalized = normalizeAiError(err, provider.name);
+    if (normalized.code === "ai_aborted") {
+      req.log.info({ code: normalized.code }, "Synthesis request aborted");
+      if (!res.writableEnded) res.end();
+      return;
+    }
+
     req.log.error({ err, code: normalized.code }, "Synthesis error");
-    res.write(
-      `data: ${JSON.stringify({ error: normalized.message, code: normalized.code })}\n\n`,
-    );
-    res.end();
+    const event: { error: string; code: string; retryAfterMs?: number } = {
+      error: normalized.message,
+      code: normalized.code,
+    };
+    if (typeof normalized.retryAfterMs === "number" && Number.isFinite(normalized.retryAfterMs)) {
+      event.retryAfterMs = Math.min(30_000, Math.max(100, Math.round(normalized.retryAfterMs)));
+    }
+    if (!res.writableEnded) {
+      res.write(`data: ${JSON.stringify(event)}\n\n`);
+      res.end();
+    }
+  } finally {
+    res.off("close", onClose);
   }
+});
+
+router.get("/ai/status", (_req, res) => {
+  res.json(getAiStatus());
 });
 
 router.get("/frameworks", (_req, res) => {
