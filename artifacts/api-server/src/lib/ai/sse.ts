@@ -77,7 +77,9 @@ function parseEvent(
   if (isRecord(parsed.error)) {
     const message = parsed.error.message;
     if (typeof message === "string" && message.trim()) {
-      throw new AiError(provider, "ai_unavailable", message, { retryable: true });
+      throw new AiError(provider, "ai_unavailable", "AI service returned an error. Try again shortly.", {
+        retryable: true,
+      });
     }
   }
 
@@ -106,6 +108,7 @@ export async function* readOpenAiStream(
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let sawDone = false;
 
   try {
     while (true) {
@@ -120,7 +123,10 @@ export async function* readOpenAiStream(
         buffer = buffer.slice(boundary.index + boundary.length);
         const event = parseEvent(raw, provider);
         for (const chunk of event.chunks) yield chunk;
-        if (event.done) return;
+        if (event.done) {
+          sawDone = true;
+          return;
+        }
         boundary = findBoundary(buffer);
       }
     }
@@ -133,13 +139,23 @@ export async function* readOpenAiStream(
       buffer = buffer.slice(boundary.index + boundary.length);
       const event = parseEvent(raw, provider);
       for (const chunk of event.chunks) yield chunk;
-      if (event.done) return;
+      if (event.done) {
+        sawDone = true;
+        return;
+      }
       boundary = findBoundary(buffer);
     }
 
     if (buffer.trim()) {
       const event = parseEvent(buffer, provider);
+      if (event.done) sawDone = true;
       for (const chunk of event.chunks) yield chunk;
+    }
+
+    if (!sawDone) {
+      throw new AiError(provider, "ai_unavailable", "AI service stream ended unexpectedly.", {
+        retryable: true,
+      });
     }
   } finally {
     try {

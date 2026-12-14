@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, X, Check, Sparkles, Database } from "lucide-react";
 import { useWorkspace } from "./WorkspaceContext";
 
-// ── Local keyword matcher (no AI) ─────────────────────────────────────────────
 // Maps each framework id to terms that, when found in the user's content,
 // indicate relevance. Falls back to the label itself if no entry exists.
 
@@ -499,7 +498,6 @@ export function FrameworkAccordionCard({
   const activeFiltersRef = useRef(activeFilters);
   activeFiltersRef.current = activeFilters;
 
-  // Build full corpus from Document Store + notes + live integrations + location
   const integrationParts = Object.entries(integrationTexts)
     .filter(([, t]) => t.trim())
     .map(([id, t]) => `=== Live: ${id} ===\n${t}`)

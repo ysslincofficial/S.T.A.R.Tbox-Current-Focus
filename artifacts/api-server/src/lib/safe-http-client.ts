@@ -21,7 +21,6 @@ export interface SafeResponse {
   location?: string; // final redirect target URL
 }
 
-// ── Global outbound concurrency limit ─────────────────────────────────────────
 // The scraper fans out ~20 derived requests per page. Without a shared bound,
 // N concurrent users multiply that into unbounded sockets/file descriptors.
 

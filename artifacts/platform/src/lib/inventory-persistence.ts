@@ -106,7 +106,7 @@ export function inventoryRowToRecord(row: InventoryRow): InventoryRecord | null 
   return {
     row,
     file: {
-      id: row.id,
+      id: logicalId(row.id),
       categoryId,
       name: row.title,
       mimeType: asString(content.mimeType, "text/plain"),
@@ -141,8 +141,18 @@ export function inventoryPayload(file: InventoryFileSnapshot, sessionId: string 
   };
 }
 
-export async function fetchInventoryRows(signal?: AbortSignal): Promise<InventoryRow[]> {
-  const response = await apiFetch("/api/inventory", { signal });
+function storageId(id: string, sessionId: string | null | undefined): string {
+  return sessionId ? `${sessionId}:${id}` : id;
+}
+
+function logicalId(rowId: string): string {
+  const match = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:(.+)$/.exec(rowId);
+  return match?.[1] ?? rowId;
+}
+
+export async function fetchInventoryRows(sessionId?: string | null): Promise<InventoryRow[]> {
+  const query = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : "";
+  const response = await apiFetch(`/api/inventory${query}`);
   if (!response.ok) throw new Error(`Inventory load failed: ${response.status}`);
   const rows = await response.json();
   return Array.isArray(rows) ? (rows as InventoryRow[]) : [];
@@ -153,7 +163,7 @@ export async function putInventoryRow(
   file: InventoryFileSnapshot,
   sessionId: string | null,
 ): Promise<void> {
-  const response = await apiFetch(`/api/inventory/${encodeURIComponent(id)}`, {
+  const response = await apiFetch(`/api/inventory/${encodeURIComponent(storageId(id, sessionId))}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(inventoryPayload(file, sessionId)),
@@ -161,7 +171,8 @@ export async function putInventoryRow(
   if (!response.ok) throw new Error(`Inventory save failed: ${response.status}`);
 }
 
-export async function deleteInventoryRow(id: string): Promise<void> {
-  const response = await apiFetch(`/api/inventory/${encodeURIComponent(id)}`, { method: "DELETE" });
+export async function deleteInventoryRow(id: string, sessionId?: string | null): Promise<void> {
+  const query = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : "";
+  const response = await apiFetch(`/api/inventory/${encodeURIComponent(storageId(id, sessionId))}${query}`, { method: "DELETE" });
   if (!response.ok) throw new Error(`Inventory delete failed: ${response.status}`);
 }

@@ -27,15 +27,26 @@ export class CircuitBreaker {
     return true;
   }
 
-  recordSuccess(): void {
-    this.state = "closed";
+  recordSuccess(isProbe = false): void {
+    if (this.state === "open") return;
+
+    if (this.state === "half_open") {
+      if (!isProbe) return;
+      this.state = "closed";
+      this.failures = 0;
+      this.openedAt = 0;
+      this.probeInFlight = false;
+      return;
+    }
+
     this.failures = 0;
     this.openedAt = 0;
     this.probeInFlight = false;
   }
 
-  recordFailure(now = Date.now()): void {
+  recordFailure(isProbe = false, now = Date.now()): void {
     if (this.state === "half_open") {
+      if (!isProbe) return;
       this.state = "open";
       this.failures = Math.max(this.failures, this.failureThreshold);
       this.openedAt = now;

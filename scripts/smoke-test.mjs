@@ -166,6 +166,33 @@ try {
   const session = await authorized.json();
   assert.ok(session.id);
 
+  const docPut = await fetch(`${base}/api/session/${session.id}/documents/smoke-doc`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      name: "smoke.txt",
+      mimeType: "text/plain",
+      size: 5,
+      wordCount: 1,
+      charCount: 5,
+      content: "hello",
+      isText: true,
+    }),
+  });
+  assert.equal(docPut.status, 200);
+
+  const docDelete = await fetch(`${base}/api/session/${session.id}/documents/smoke-doc`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(docDelete.status, 200);
+
+  const docList = await fetch(`${base}/api/session/${session.id}/documents`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(docList.status, 200);
+  assert.deepEqual(await docList.json(), []);
+
   const invalidSynthesis = await fetch(`${base}/api/synthesize`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -211,7 +238,9 @@ try {
 
   await waitForHealth(successBase, success.output);
 
-  const statusResponse = await fetch(`${successBase}/api/ai/status`);
+  const statusResponse = await fetch(`${successBase}/api/ai/status`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
   assert.equal(statusResponse.status, 200);
   const status = await statusResponse.json();
   assert.equal(status.provider, "groq");

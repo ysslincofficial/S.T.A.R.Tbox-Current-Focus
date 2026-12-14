@@ -5,12 +5,7 @@ interface Window {
   resetAt: number;
 }
 
-const windows = new Map<string, Window>();
-let cleanupStarted = false;
-
-function ensureCleanup(): void {
-  if (cleanupStarted) return;
-  cleanupStarted = true;
+function startCleanup(windows: Map<string, Window>): void {
   const timer = setInterval(() => {
     const now = Date.now();
     for (const [key, window] of windows) {
@@ -26,7 +21,8 @@ function ensureCleanup(): void {
  * replace the Map with a shared store (Redis); the interface stays the same.
  */
 export function rateLimit(maxRequests: number, windowMs: number): RequestHandler {
-  ensureCleanup();
+  const windows = new Map<string, Window>();
+  startCleanup(windows);
   return (req, res, next) => {
     const key = req.ip ?? req.socket.remoteAddress ?? "unknown";
     const now = Date.now();

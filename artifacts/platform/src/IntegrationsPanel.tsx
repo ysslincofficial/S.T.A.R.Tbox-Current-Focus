@@ -39,7 +39,6 @@ function nanoid() {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
-// ── Deep scan badge ─────────────────────────────────────────────────────────────
 
 function DeepBadge({ icon: Icon, label, count }: { icon: React.ElementType; label: string; count?: number }) {
   return (
@@ -50,7 +49,6 @@ function DeepBadge({ icon: Icon, label, count }: { icon: React.ElementType; labe
   );
 }
 
-// ── Connection item ─────────────────────────────────────────────────────────────
 
 function ConnectionItem({
   conn,
@@ -189,7 +187,6 @@ function ConnectionItem({
   );
 }
 
-// ── Forms ───────────────────────────────────────────────────────────────────────
 
 function HyperlinkForm({ cardId, onAdd }: { cardId: string; onAdd: (conn: IntegrationConnection) => void }) {
   const [label, setLabel] = useState("");
@@ -217,7 +214,6 @@ function HyperlinkForm({ cardId, onAdd }: { cardId: string; onAdd: (conn: Integr
   );
 }
 
-// ── Connection item ─────────────────────────────────────────────────────────────
 
 interface FeedEntry { title: string; url: string; summary: string; publishedAt?: string }
 interface ScrapedFeed { url: string; title: string; entries: FeedEntry[]; text: string }
@@ -308,12 +304,10 @@ export function IntegrationAccordionCard({
           sitemap, feeds = [], subPages = [], linkedFiles = [],
         } = data;
 
-        // ── Save main text to integration corpus ────────────────────────────
         setIntegrationText(`scraped-${conn.id}`, text.slice(0, 30000));
 
         let inventoryCount = 0;
 
-        // ── Inventory: main page content ────────────────────────────────────
         addToInventory({
           id: `integration-${conn.id}`,
           categoryId: "integration",
@@ -327,7 +321,6 @@ export function IntegrationAccordionCard({
         });
         inventoryCount++;
 
-        // ── Inventory: images ───────────────────────────────────────────────
         for (let i = 0; i < images.length; i++) {
           const img = images[i];
           if (!img.dataUrl) continue;
@@ -343,7 +336,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: audio ────────────────────────────────────────────────
         for (let i = 0; i < audio.length; i++) {
           const aud = audio[i];
           if (!aud.url) continue;
@@ -358,7 +350,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: video ────────────────────────────────────────────────
         for (let i = 0; i < videos.length; i++) {
           const vid = videos[i];
           if (!vid.url) continue;
@@ -373,7 +364,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: structured data (JSON-LD) ────────────────────────────
         if (structuredData && structuredData.trim()) {
           const wc = structuredData.trim().split(/\s+/).length;
           addToInventory({
@@ -389,7 +379,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: meta / Open Graph ────────────────────────────────────
         if (metaText && metaText.trim()) {
           const wc = metaText.trim().split(/\s+/).length;
           addToInventory({
@@ -405,7 +394,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: robots.txt ────────────────────────────────────────────
         if (robotsText && robotsText.trim()) {
           const wc = robotsText.trim().split(/\s+/).length;
           addToInventory({
@@ -421,7 +409,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: sitemap ───────────────────────────────────────────────
         if (sitemap && sitemap.text) {
           const wc = sitemap.text.trim().split(/\s+/).length;
           addToInventory({
@@ -437,7 +424,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: RSS/Atom feeds ────────────────────────────────────────
         for (let i = 0; i < feeds.length; i++) {
           const feed = feeds[i];
           if (!feed.text?.trim()) continue;
@@ -455,7 +441,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: sub-pages ─────────────────────────────────────────────
         for (let i = 0; i < subPages.length; i++) {
           const page = subPages[i];
           if (!page.text?.trim()) continue;
@@ -472,7 +457,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Inventory: linked data files ─────────────────────────────────────
         for (let i = 0; i < linkedFiles.length; i++) {
           const file = linkedFiles[i];
           if (!file.content?.trim()) continue;
@@ -492,7 +476,6 @@ export function IntegrationAccordionCard({
           inventoryCount++;
         }
 
-        // ── Set final scrape result with deep summary ────────────────────────
         setScrapeResult(conn.id, {
           connId: conn.id,
           status: "done",
@@ -536,7 +519,6 @@ export function IntegrationAccordionCard({
     (connId: string) => {
       removeIntegrationConnection(connId);
       clearScrapeResult(connId);
-      // Remove all inventory items associated with this connection
       const prefixes = [
         `integration-${connId}`,
         `integration-${connId}-jsonld`, `integration-${connId}-meta`,
@@ -551,7 +533,6 @@ export function IntegrationAccordionCard({
         removeFromInventory(`integration-${connId}-sub-${i}`);
         removeFromInventory(`integration-${connId}-file-${i}`);
       }
-      // Clear integration texts
       setIntegrationText(`scraped-${connId}`, "");
       for (const suffix of ["jsonld", "meta", "robots", "sitemap"]) {
         setIntegrationText(`scraped-${connId}-${suffix}`, "");

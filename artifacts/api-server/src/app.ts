@@ -13,10 +13,15 @@ const isProduction = process.env.NODE_ENV === "production";
 // Required so the per-IP scraper limiter sees the real client behind a proxy.
 const trustProxy = process.env.TRUST_PROXY;
 if (trustProxy) {
-  app.set(
-    "trust proxy",
-    /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy,
-  );
+  const trustProxyValue =
+    trustProxy === "true"
+      ? true
+      : trustProxy === "false"
+        ? false
+        : /^\d+$/.test(trustProxy)
+          ? Number(trustProxy)
+          : trustProxy;
+  app.set("trust proxy", trustProxyValue);
 }
 const corsOrigins = (process.env.CORS_ALLOWED_ORIGINS ?? "")
   .split(",")
@@ -50,6 +55,8 @@ app.use(
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   }),
 );
+app.use("/api/session", express.json({ limit: "8mb" }));
+app.use("/api/inventory", express.json({ limit: "8mb" }));
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 

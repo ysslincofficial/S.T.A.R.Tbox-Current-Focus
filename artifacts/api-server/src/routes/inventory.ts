@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, inventoryItems } from "@workspace/db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, or, isNull, desc } from "drizzle-orm";
 import { DEFAULT_PROJECT_ID } from "../lib/seed";
 import { validate } from "../lib/validate.js";
 import { inventoryItemSchema } from "../lib/validation.js";
@@ -15,19 +15,24 @@ function parseRow(row: typeof inventoryItems.$inferSelect) {
   };
 }
 
-// ── GET /api/inventory ─────────────────────────────────────────────────────
-router.get("/inventory", async (_req, res) => {
+router.get("/inventory", async (req, res) => {
+  const sessionId = typeof req.query.sessionId === "string" ? req.query.sessionId : null;
+  const scope = sessionId
+    ? and(
+        eq(inventoryItems.projectId, DEFAULT_PROJECT_ID),
+        or(eq(inventoryItems.sessionId, sessionId), isNull(inventoryItems.sessionId)),
+      )
+    : eq(inventoryItems.projectId, DEFAULT_PROJECT_ID);
+
   const rows = await db
     .select()
     .from(inventoryItems)
-    .where(eq(inventoryItems.projectId, DEFAULT_PROJECT_ID))
+    .where(scope)
     .orderBy(desc(inventoryItems.createdAt));
 
   res.json(rows.map(parseRow));
 });
 
-// ── PUT /api/inventory/:id ─────────────────────────────────────────────────
-// Upsert an inventory item (insight card, integration output, etc.)
 router.put(
   "/inventory/:id",
   validate(inventoryItemSchema),
@@ -51,16 +56,24 @@ router.put(
     })
     .onConflictDoUpdate({
       target: inventoryItems.id,
-      set: { type, frameworkId: frameworkId ?? null, title, content: contentStr, tags: tagsStr },
+      set: { type, frameworkId: frameworkId ?? null, title, content: contentStr, tags: tagsStr, sessionId: sessionId ?? null },
     })
     .returning();
 
   res.json(parseRow(row));
 });
 
-// ── DELETE /api/inventory/:id ──────────────────────────────────────────────
 router.delete("/inventory/:id", async (req, res) => {
-  await db.delete(inventoryItems).where(and(eq(inventoryItems.id, req.params.id as string), eq(inventoryItems.projectId, DEFAULT_PROJECT_ID)));
+  const sessionId = typeof req.query.sessionId === "string" ? req.query.sessionId : null;
+  const scope = sessionId
+    ? and(
+        eq(inventoryItems.id, req.params.id as string),
+        eq(inventoryItems.projectId, DEFAULT_PROJECT_ID),
+        or(eq(inventoryItems.sessionId, sessionId), isNull(inventoryItems.sessionId)),
+      )
+    : and(eq(inventoryItems.id, req.params.id as string), eq(inventoryItems.projectId, DEFAULT_PROJECT_ID));
+
+  await db.delete(inventoryItems).where(scope);
   res.json({ ok: true });
 });
 

@@ -80,6 +80,18 @@ export class OpenAiCompatibleProvider implements AiProvider {
   async *streamCompletion(request: AiCompletionRequest): AsyncGenerator<AiCompletionChunk> {
     const key = this.requireKey();
 
+    const coolingDown = this.breaker.snapshot();
+    if (coolingDown.state === "open" && coolingDown.retryAfterMs > 0) {
+      const error = new AiError(
+        this.name,
+        "ai_unavailable",
+        "AI service circuit is open. Try again shortly.",
+        { retryable: false, retryAfterMs: Math.max(1_000, coolingDown.retryAfterMs) },
+      );
+      this.remember(error);
+      throw error;
+    }
+
     try {
       await this.gate.acquire(request.signal);
     } catch (err) {
@@ -89,6 +101,8 @@ export class OpenAiCompatibleProvider implements AiProvider {
     }
 
     let probe = false;
+    let activeLease: RateLimitLease | null = null;
+    let activeLeaseSettled = true;
 
     try {
       const wasClosed = this.breaker.snapshot().state === "closed";
@@ -114,6 +128,8 @@ export class OpenAiCompatibleProvider implements AiProvider {
         let lease: RateLimitLease;
         try {
           lease = await this.limiter.acquire(estimatedTokens, request.signal);
+          activeLease = lease;
+          activeLeaseSettled = false;
         } catch (err) {
           const normalized = normalizeAiError(err, this.name);
           this.remember(normalized);
@@ -123,10 +139,15 @@ export class OpenAiCompatibleProvider implements AiProvider {
         try {
           const usage = yield* this.attemptStream(request, key, state);
           lease.commit(usage?.totalTokens);
-          this.breaker.recordSuccess();
+          activeLeaseSettled = true;
+          this.breaker.recordSuccess(probe);
           this.lastError = null;
           return;
         } catch (err) {
+          if (!activeLeaseSettled) {
+            lease.release();
+            activeLeaseSettled = true;
+          }
           const normalized = normalizeAiError(err, this.name);
           this.remember(normalized);
           const retryAfter = normalized.retryAfterMs;
@@ -137,7 +158,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
             (retryAfter === undefined || retryAfter <= 2_500);
 
           if (!canRetry) {
-            this.recordFailure(normalized);
+            this.recordFailure(normalized, probe);
             throw normalized;
           }
 
@@ -147,6 +168,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
       }
     } finally {
       if (probe) this.breaker.recordNeutral();
+      if (activeLease && !activeLeaseSettled) activeLease.release();
       this.gate.release();
     }
   }
@@ -180,13 +202,14 @@ export class OpenAiCompatibleProvider implements AiProvider {
       else request.signal.addEventListener("abort", onExternalAbort, { once: true });
     }
 
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const arm = (ms: number): void => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => controller.abort(this.timeoutError()), ms);
+    let totalTimer: ReturnType<typeof setTimeout> | null = null;
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+    const armIdle = (): void => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => controller.abort(this.timeoutError()), this.settings.idleTimeoutMs);
     };
 
-    arm(this.settings.timeoutMs);
+    totalTimer = setTimeout(() => controller.abort(this.timeoutError()), this.settings.timeoutMs);
 
     try {
       const body: Record<string, unknown> = {
@@ -233,11 +256,11 @@ export class OpenAiCompatibleProvider implements AiProvider {
         );
       }
 
-      arm(this.settings.idleTimeoutMs);
+      armIdle();
 
       let usage: AiUsage | undefined;
       for await (const chunk of readOpenAiStream(response.body, this.name)) {
-        arm(this.settings.idleTimeoutMs);
+        armIdle();
         if (chunk.usage) usage = chunk.usage;
         if (chunk.delta) {
           state.emitted = true;
@@ -247,7 +270,8 @@ export class OpenAiCompatibleProvider implements AiProvider {
 
       return usage;
     } finally {
-      if (timer) clearTimeout(timer);
+      if (totalTimer) clearTimeout(totalTimer);
+      if (idleTimer) clearTimeout(idleTimer);
       if (request.signal) request.signal.removeEventListener("abort", onExternalAbort);
     }
   }
@@ -266,9 +290,9 @@ export class OpenAiCompatibleProvider implements AiProvider {
     this.lastError = { code: error.code, message: error.message, at: Date.now() };
   }
 
-  private recordFailure(error: AiError): void {
+  private recordFailure(error: AiError, isProbe = false): void {
     this.remember(error);
-    if (TRIPPING_FAILURES.has(error.code)) this.breaker.recordFailure();
+    if (TRIPPING_FAILURES.has(error.code)) this.breaker.recordFailure(isProbe);
     else this.breaker.recordNeutral();
   }
 

@@ -3,7 +3,6 @@ import { randomUUID } from "crypto";
 import { SsrfError } from "./ssrf-policy.js";
 import { safeFetch, safeFetchOrNull } from "./safe-http-client.js";
 
-// ── Result contract (kept identical for the platform UI) ──────────────────────
 
 interface ScrapedImage {
   url: string;
@@ -95,7 +94,6 @@ export function parseScrapeInput(body: unknown): ScrapeInput {
   return { targetUrl };
 }
 
-// ── Pure extraction helpers ───────────────────────────────────────────────────
 
 function resolveUrl(base: string, href: string): string {
   if (!href || href.startsWith("data:")) return "";
@@ -478,7 +476,6 @@ function extractSitemapUrlFromRobots(robotsTxt: string, origin: string): string 
   }
 }
 
-// ── Safe derived fetches ──────────────────────────────────────────────────────
 
 async function safeText(url: string, timeoutMs = 8000): Promise<string | null> {
   const response = await safeFetchOrNull(url, { timeoutMs });
@@ -533,7 +530,6 @@ async function fetchImageAsBase64(url: string): Promise<{ dataUrl: string; mimeT
   };
 }
 
-// ── Orchestration ─────────────────────────────────────────────────────────────
 
 async function doScrape(input: ScrapeInput, cacheKey: string): Promise<ScrapeResult> {
   const { targetUrl } = input;
@@ -728,7 +724,6 @@ async function doScrape(input: ScrapeInput, cacheKey: string): Promise<ScrapeRes
   return result;
 }
 
-// ── Idempotency: single-flight + bounded TTL cache ────────────────────────────
 // Concurrent identical scrapes share one outbound job; repeated scrapes of the
 // same URL reuse a short-lived result. The key includes a hash of the API key
 // so two callers can never receive each other's authenticated result.

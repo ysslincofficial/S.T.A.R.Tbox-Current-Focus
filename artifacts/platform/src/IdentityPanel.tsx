@@ -17,7 +17,6 @@ export const IDENTITY_OPTIONS: IdentityOption[] = [
   { id: "inventory",   label: "Inventory Profile",    description: "What you own, how it is sorted, and where it came from." },
 ];
 
-// ── Shared card shell ─────────────────────────────────────────────────────────
 
 function CardShell({
   icon: Icon, label, badge, isExpanded, onToggle, onRemove, children,
@@ -80,7 +79,6 @@ function Tag({ text, color = "#8dc63f", bg = "#f0f8e8" }: { text: string; color?
   );
 }
 
-// ── Workspace card ─────────────────────────────────────────────────────────────
 
 function WorkspaceCard({ isExpanded, onToggle, onRemove }: { isExpanded: boolean; onToggle: () => void; onRemove: () => void }) {
   const { ingestedFiles, notes, brainstormWordCount, integrationWordCount, integrationTexts } = useWorkspace();
@@ -120,7 +118,6 @@ function WorkspaceCard({ isExpanded, onToggle, onRemove }: { isExpanded: boolean
   );
 }
 
-// ── Frameworks card ────────────────────────────────────────────────────────────
 
 function FrameworksCard({ isExpanded, onToggle, onRemove }: { isExpanded: boolean; onToggle: () => void; onRemove: () => void }) {
   const { activeFrameworkIds } = useWorkspace();
@@ -154,7 +151,6 @@ function FrameworksCard({ isExpanded, onToggle, onRemove }: { isExpanded: boolea
   );
 }
 
-// ── Live Intelligence card ─────────────────────────────────────────────────────
 
 const STREAM_META: Record<string, { label: string; icon: string }> = {
   "pulse":              { label: "Pulse",                icon: "📡" },
@@ -205,7 +201,6 @@ function IntelligenceCard({ isExpanded, onToggle, onRemove }: { isExpanded: bool
   );
 }
 
-// ── Synthesized Insights card ──────────────────────────────────────────────────
 
 function InsightsCard({ isExpanded, onToggle, onRemove }: { isExpanded: boolean; onToggle: () => void; onRemove: () => void }) {
   const { insightCards } = useWorkspace();
@@ -235,7 +230,6 @@ function InsightsCard({ isExpanded, onToggle, onRemove }: { isExpanded: boolean;
   );
 }
 
-// ── Personal Style card ────────────────────────────────────────────────────────
 
 function StyleCard({ isExpanded, onToggle, onRemove }: { isExpanded: boolean; onToggle: () => void; onRemove: () => void }) {
   const { personalStyleCards } = useWorkspace();
@@ -266,7 +260,6 @@ function StyleCard({ isExpanded, onToggle, onRemove }: { isExpanded: boolean; on
   );
 }
 
-// ── Inventory Profile card ─────────────────────────────────────────────────────
 
 const SORT_LABEL: Record<string, string> = { alpha: "A–Z (Alphabetical)", date: "By Date", type: "By File Type" };
 const SORT_ICON:  Record<string, string> = { alpha: "🔤", date: "📅", type: "🗂️" };
@@ -318,7 +311,6 @@ function InventoryProfileCard({ isExpanded, onToggle, onRemove }: { isExpanded: 
   );
 }
 
-// ── Dispatcher ─────────────────────────────────────────────────────────────────
 
 export function IdentityAccordionCard({
   option, isExpanded, onToggle, onRemove,

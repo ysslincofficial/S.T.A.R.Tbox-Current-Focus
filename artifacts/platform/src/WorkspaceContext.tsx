@@ -24,7 +24,6 @@ export interface IngestedFile {
   structured?: InventoryStructured;
 }
 
-// ── Document Store ──────────────────────────────────────────────────────────
 // The explicit go-between layer between Brainstorm uploads and downstream panels.
 // Holds full extracted content per file; also produces a bounded corpus for API calls.
 
@@ -133,35 +132,29 @@ interface WorkspaceContextValue {
   removeFromInventory: (id: string) => void;
   location: GeoLocation | null;
   setLocation: (loc: GeoLocation | null) => void;
-  // ── Pipeline signals ─────────────────────────────────────────────────────────
   ecosystemScores: Record<string, number>;
   setEcosystemScore: (key: string, value: number) => void;
   topPriorityLens: string | null;
   setTopPriorityLens: (lens: string | null) => void;
   designSignal: string | null;
   setDesignSignal: (signal: string | null) => void;
-  // ── Document Store ───────────────────────────────────────────────────────────
   documentEntries: DocumentEntry[];  // full content per file — the go-between store
   documentCorpus: string;            // bounded excerpt for API consumption
-  // ── Derived text ─────────────────────────────────────────────────────────────
   brainstormText: string;
   fullText: string;
   brainstormWordCount: number;
   integrationWordCount: number;
-  // ── Integration connections payload ──────────────────────────────────────────
   integrationConnectionsPayload: {
     hyperlinks: Array<{ label: string; url: string }>;
     apis: Array<{ label: string }>;
     databases: Array<{ label: string }>;
     totalCount: number;
   };
-  // ── Session ─────────────────────────────────────────────────────────────────
   sessionId: string | null;
-  newSession: () => Promise<void>;
-  // ── Submit gate ─────────────────────────────────────────────────────────────
+  newSession: () => Promise<boolean>;
+  sessionGeneration: number;
   submitCount: number;
   triggerSubmit: () => void;
-  // ── Synthesis state (populated by PipelineBridge on Submit) ─────────────────
   synthesisLoading: boolean;
   setSynthesisLoading: (v: boolean) => void;
   synthesisError: string | null;
@@ -212,7 +205,8 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   integrationWordCount: 0,
   integrationConnectionsPayload: { hyperlinks: [], apis: [], databases: [], totalCount: 0 },
   sessionId: null,
-  newSession: async () => {},
+  newSession: async () => false,
+  sessionGeneration: 0,
   submitCount: 0,
   triggerSubmit: () => {},
   synthesisLoading: false,
@@ -243,6 +237,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [topPriorityLens, setTopPriorityLensState] = useState<string | null>(null);
   const [designSignal, setDesignSignalState] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessionGeneration, setSessionGeneration] = useState(0);
+  const sessionGenerationRef = useRef(0);
   const [inventoryReady, setInventoryReady] = useState(false);
   const notesDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inventoryReadyRef = useRef(false);
@@ -267,17 +263,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const scheduleInventoryWrite = useCallback((file: IngestedFile) => {
     if (!inventoryReadyRef.current || !sessionIdRef.current) return;
-    const signature = JSON.stringify(inventoryPayload(file, sessionIdRef.current));
+    cancelInventoryWrite(file.id);
+    const sid = sessionIdRef.current;
+    const signature = JSON.stringify(inventoryPayload(file, sid));
     if (inventorySignaturesRef.current.get(file.id) === signature) return;
 
-    cancelInventoryWrite(file.id);
     const timer = setTimeout(() => {
       pendingInventoryWritesRef.current.delete(file.id);
-      const sid = sessionIdRef.current;
-      if (!sid || !inventoryReadyRef.current) return;
+      if (!inventoryReadyRef.current || sessionIdRef.current !== sid) return;
       putInventoryRow(file.id, file, sid)
         .then(() => inventorySignaturesRef.current.set(file.id, signature))
-        .catch(() => {});
+        .catch((err) => { console.error("Inventory save failed", err); });
     }, 250);
     pendingInventoryWritesRef.current.set(file.id, timer);
   }, [cancelInventoryWrite]);
@@ -297,7 +293,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const removed = inventoryFilesRef.current.find((item) => item.id === id);
     if (removed?.blobUrl) URL.revokeObjectURL(removed.blobUrl);
     commitInventoryFiles((prev) => prev.filter((item) => item.id !== id));
-    deleteInventoryRow(id).catch(() => {});
+    deleteInventoryRow(id, sessionIdRef.current).catch((err) => { console.error("Inventory delete failed", err); });
   }, [cancelInventoryWrite, commitInventoryFiles]);
 
   const syncInventoryGroup = useCallback((prefix: string, entries: IngestedFile[]) => {
@@ -317,6 +313,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         setSessionId(session.id);
         sessionIdRef.current = session.id;
+        const gen = sessionGenerationRef.current;
 
         const [docsRes, notesRes] = await Promise.all([
           apiFetch(`/api/session/${session.id}/documents`),
@@ -328,7 +325,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         }> = await docsRes.json();
         const { content: savedNotes }: { content: string } = await notesRes.json();
 
-        if (!active) return;
+        if (!active || gen !== sessionGenerationRef.current) return;
         if (docs.length > 0) {
           setIngestedFiles(
             docs.map((d) => ({
@@ -349,8 +346,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (savedNotes) setNotesState(savedNotes);
 
         try {
-          const rows = await fetchInventoryRows();
-          if (!active) return;
+          const rows = await fetchInventoryRows(session.id);
+          if (!active || gen !== sessionGenerationRef.current) return;
           const visibleRows = rows.filter((row) => !row.sessionId || row.sessionId === session.id);
           const records = visibleRows
             .map(inventoryRowToRecord)
@@ -396,7 +393,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     };
   }, [commitInventoryFiles]);
 
-  // ── Auto-inventory: notes ─────────────────────────────────────────────────
   useEffect(() => {
     if (!inventoryReady) return;
     if (!notes.trim()) {
@@ -419,7 +415,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }]);
   }, [notes, inventoryReady, dropInventoryFile, syncInventoryGroup]);
 
-  // ── Auto-inventory: insight cards (Synthesize) ────────────────────────────
   useEffect(() => {
     if (!inventoryReady) return;
     syncInventoryGroup("insight-", insightCards.map((card) => {
@@ -441,7 +436,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }));
   }, [insightCards, inventoryReady, syncInventoryGroup]);
 
-  // ── Auto-inventory: personal style cards (Design) ─────────────────────────
   useEffect(() => {
     if (!inventoryReady) return;
     syncInventoryGroup("style-", personalStyleCards.map((card) => {
@@ -463,7 +457,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }));
   }, [personalStyleCards, inventoryReady, syncInventoryGroup]);
 
-  // ── Auto-inventory: active framework selections (Framework) ───────────────
   useEffect(() => {
     if (!inventoryReady) return;
     if (!activeFrameworkIds.length) {
@@ -487,7 +480,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }]);
   }, [activeFrameworkIds, inventoryReady, dropInventoryFile, syncInventoryGroup]);
 
-  // ── Persist integration connections + scrape results to localStorage ─────────
   useEffect(() => {
     localStorage.setItem("startbox:connections", JSON.stringify(integrationConnections));
   }, [integrationConnections]);
@@ -504,21 +496,37 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("startbox:scrapes", JSON.stringify(toStore));
   }, [scrapeResults]);
 
-  // ── Submit gate ──────────────────────────────────────────────────────────────
   const [submitCount, setSubmitCount] = useState(0);
   const triggerSubmit = useCallback(() => setSubmitCount((c) => c + 1), []);
 
-  // ── Synthesis state — written by PipelineBridge, read by display panels ──────
   const [synthesisLoading, setSynthesisLoading] = useState(false);
   const [synthesisError, setSynthesisError] = useState<string | null>(null);
   const [synthesisStream, setSynthesisStream] = useState("");
 
-  // ── Start a fresh session (clears current workspace) ────────────────────────
-  const newSession = useCallback(async () => {
-    const res = await apiFetch("/api/session/new", { method: "POST" });
-    const session: { id: string } = await res.json();
+  const newSession = useCallback(async (): Promise<boolean> => {
+    let session: { id?: unknown } | null = null;
+    try {
+      const res = await apiFetch("/api/session/new", { method: "POST" });
+      if (!res.ok) return false;
+      session = await res.json().catch(() => null);
+    } catch {
+      return false;
+    }
+    if (!session || typeof session.id !== "string" || !session.id) return false;
+
+    sessionGenerationRef.current += 1;
+    setSessionGeneration(sessionGenerationRef.current);
+    pendingInventoryWritesRef.current.forEach((timer) => clearTimeout(timer));
+    pendingInventoryWritesRef.current.clear();
+    if (notesDebounceRef.current) clearTimeout(notesDebounceRef.current);
+    notesDebounceRef.current = null;
+
     setSessionId(session.id);
     sessionIdRef.current = session.id;
+    setActiveFrameworkIds([]);
+    setSynthesisLoading(false);
+    setSynthesisError(null);
+    setSynthesisStream("");
     inventorySignaturesRef.current.clear();
     inventoryFilesRef.current.forEach((item) => {
       if (item.blobUrl) URL.revokeObjectURL(item.blobUrl);
@@ -540,6 +548,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setScrapeResultsState({});
     localStorage.removeItem("startbox:connections");
     localStorage.removeItem("startbox:scrapes");
+    return true;
   }, [commitInventoryFiles, ingestedFiles]);
 
   const addFile = useCallback((file: IngestedFile) => {
@@ -565,7 +574,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             content: file.content,
             isText: file.status === "ready" && !!file.content && file.wordCount > 0,
           }),
-        }).catch(() => {});
+        }).catch((err) => { console.error("Document save failed", err); });
       }
       return sid;
     });
@@ -578,7 +587,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     dropInventoryFile(id);
     setSessionId((sid) => {
       if (sid) {
-        apiFetch(`/api/session/${sid}/documents/${id}`, { method: "DELETE" }).catch(() => {});
+        apiFetch(`/api/session/${sid}/documents/${id}`, { method: "DELETE" }).catch((err) => { console.error("Document delete failed", err); });
       }
       return sid;
     });
@@ -586,18 +595,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const setNotes = useCallback((value: string) => {
     setNotesState(value);
+    const sid = sessionIdRef.current;
     if (notesDebounceRef.current) clearTimeout(notesDebounceRef.current);
     notesDebounceRef.current = setTimeout(() => {
-      setSessionId((sid) => {
-        if (sid) {
-          apiFetch(`/api/session/${sid}/notes`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ content: value }),
-          }).catch(() => {});
-        }
-        return sid;
-      });
+      if (!sid || sessionIdRef.current !== sid) return;
+      apiFetch(`/api/session/${sid}/notes`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: value }),
+      }).catch((err) => { console.error("Notes save failed", err); });
     }, 1500);
   }, []);
 
@@ -651,7 +657,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const setTopPriorityLens = useCallback((lens: string | null) => setTopPriorityLensState(lens), []);
   const setDesignSignal = useCallback((signal: string | null) => setDesignSignalState(signal), []);
 
-  // ── Document Store: full content per file, every line kept ──────────────────
   const documentEntries = useMemo((): DocumentEntry[] =>
     ingestedFiles
       .filter((f) => f.status === "ready" || f.status === "info")
@@ -690,7 +695,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     ? `=== Workspace Location ===\n${location.display} (lat: ${location.lat.toFixed(4)}, lng: ${location.lng.toFixed(4)})`
     : "";
 
-  // ── Integration connections → structured payload + text block ───────────────
   const integrationConnectionsPayload = useMemo(() => {
     const hyperlinks = integrationConnections
       .filter((c) => c.type === "hyperlink")
@@ -732,7 +736,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const fullText = [brainstormText, integrationParts, connectionsPart, locationPart].filter(Boolean).join("\n\n");
   const wc = (t: string) => t.trim() ? t.trim().split(/\s+/).length : 0;
 
-  // ── Auto-analyze new hyperlinks (cost/minimal API call version) ──────────────
   // Tracks which (url, brainstormText) have been analyzed to avoid redundant API calls.
   const analyzedLinksRef = useRef(new Set<string>());
 
@@ -802,7 +805,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       ecosystemScores, setEcosystemScore,
       topPriorityLens, setTopPriorityLens,
       designSignal, setDesignSignal,
-      sessionId, newSession,
+      sessionId, newSession, sessionGeneration,
       submitCount, triggerSubmit,
       synthesisLoading, setSynthesisLoading,
       synthesisError, setSynthesisError,
@@ -817,7 +820,6 @@ export function useWorkspace() {
   return useContext(WorkspaceContext);
 }
 
-// ── Helpers ─────────────────────────────────────────────────────────────
 
 function fmtSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -881,7 +883,6 @@ interface ExtractResult {
   charCount: number;
 }
 
-// ── Main extractor ───────────────────────────────────────────────────────────
 
 export async function extractFileContent(file: File): Promise<ExtractResult> {
   const name = file.name;
@@ -889,7 +890,6 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
   const mime = file.type || "";
   const ext = nameLower.split(".").pop() || "";
 
-  // ── 1. Plain text & code ─────────────────────────────────────────────────
   const TEXT_EXTS = new Set([
     "txt","csv","tsv","json","jsonl","ndjson","geojson","xml","yaml","yml","toml","ini","cfg","conf","env",
     "md","markdown","mdx","rst","tex","latex","html","htm","xhtml","css","scss","sass","less","styl",
@@ -931,7 +931,6 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 2. Images ──────────────────────────────────────────────────────────
   const IMAGE_EXTS = new Set(["png","jpg","jpeg","gif","webp","bmp","tiff","tif","avif","ico","heic","heif","raw","cr2","nef","arw","dng"]);
   if (mime.startsWith("image/") || IMAGE_EXTS.has(ext)) {
     try {
@@ -942,21 +941,18 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 3. Video ───────────────────────────────────────────────────────────
   const VIDEO_EXTS = new Set(["mp4","mov","avi","webm","mkv","m4v","flv","wmv","ogv","3gp","3g2","ts","mts","m2ts","vob","divx","f4v","rm","rmvb"]);
   if (mime.startsWith("video/") || VIDEO_EXTS.has(ext)) {
     const blobUrl = URL.createObjectURL(file);
     return { content: null, dataUrl: null, blobUrl, status: "ready", wordCount: 0, charCount: 0 };
   }
 
-  // ── 4. Audio ───────────────────────────────────────────────────────────
   const AUDIO_EXTS = new Set(["mp3","wav","ogg","m4a","flac","aac","opus","wma","aiff","aif","caf","mid","midi","amr","ape","ra","ac3","dts"]);
   if (mime.startsWith("audio/") || AUDIO_EXTS.has(ext)) {
     const blobUrl = URL.createObjectURL(file);
     return { content: null, dataUrl: null, blobUrl, status: "ready", wordCount: 0, charCount: 0 };
   }
 
-  // ── 5. PDF ─────────────────────────────────────────────────────────────
   if (mime === "application/pdf" || ext === "pdf") {
     try {
       const buf = await readAsArrayBuffer(file);
@@ -981,7 +977,6 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 6. DOCX ────────────────────────────────────────────────────────────
   if (mime.includes("wordprocessingml") || ext === "docx") {
     try {
       const buf = await readAsArrayBuffer(file);
@@ -994,7 +989,6 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 7. XLSX / XLS / XLSM / ODS (spreadsheets) ───────────────────────────
   const SHEET_EXTS = new Set(["xlsx","xls","xlsm","xlsb","ods","numbers"]);
   if (mime.includes("spreadsheetml") || mime.includes("ms-excel") || SHEET_EXTS.has(ext)) {
     try {
@@ -1013,7 +1007,6 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 8. PPTX ─────────────────────────────────────────────────────────────
   if (mime.includes("presentationml") || ext === "pptx") {
     try {
       const buf = await readAsArrayBuffer(file);
@@ -1038,7 +1031,6 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 9. ODT / ODS / ODP / ODF ────────────────────────────────────────────
   if (["odt","odp","odg","odf","fodt","fodp"].includes(ext)) {
     try {
       const buf = await readAsArrayBuffer(file);
@@ -1053,7 +1045,6 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 10. EPUB ────────────────────────────────────────────────────────────
   if (ext === "epub") {
     try {
       const buf = await readAsArrayBuffer(file);
@@ -1074,7 +1065,6 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 11. Pages / Keynote / Numbers (Apple) ───────────────────────────────
   if (["pages","key"].includes(ext)) {
     try {
       const buf = await readAsArrayBuffer(file);
@@ -1091,7 +1081,6 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 12. ZIP / Archives — list contents ─────────────────────────────────
   const ARCHIVE_EXTS = new Set(["zip","jar","apk","ipa","crx","xpi","war","ear"]);
   if (mime.includes("zip") || mime.includes("java-archive") || ARCHIVE_EXTS.has(ext)) {
     try {
@@ -1106,41 +1095,33 @@ export async function extractFileContent(file: File): Promise<ExtractResult> {
     }
   }
 
-  // ── 13. 3D files ───────────────────────────────────────────────────────
-  // OBJ, STL, GLTF (JSON) are caught above as text. Binary 3D:
   const THREED_BINARY = new Set(["glb","fbx","blend","3ds","dae","max","c4d","ma","mb","abc","usd","usda","usdc","usdz","x3d","ifc","step","stp","iges","igs","3mf","amf"]);
   if (THREED_BINARY.has(ext)) {
     return metaResult(file, `3D asset (${ext.toUpperCase()}) — geometry and material data registered.`);
   }
 
-  // ── 14. Fonts ──────────────────────────────────────────────────────────
   if (["ttf","otf","woff","woff2","eot","pfb","pfm"].includes(ext)) {
     const blobUrl = URL.createObjectURL(file);
     const content = `Font: ${file.name}\nFormat: ${ext.toUpperCase()}\nSize: ${fmtSize(file.size)}\n\nFont asset registered in workspace.`;
     return { content, dataUrl: null, blobUrl, status: "info", wordCount: content.split(/\s+/).length, charCount: content.length };
   }
 
-  // ── 15. Design / vector / CAD ──────────────────────────────────────────
   if (["psd","psb","ai","indd","fig","sketch","xd","afdesign","afpub","afphoto","cdr","dwg","dxf","skp","rhino","3dm"].includes(ext)) {
     return metaResult(file, `Design file (${ext.toUpperCase()}) — registered in workspace.`);
   }
 
-  // ── 16. Data / scientific ─────────────────────────────────────────────
   if (["hdf5","h5","nc","netcdf","mat","sav","dta","rdata","rds","parquet","avro","orc","arrow","feather","pkl","pickle","npy","npz"].includes(ext)) {
     return metaResult(file, `Scientific/data file (${ext.toUpperCase()}) — registered in workspace.`);
   }
 
-  // ── 17. Database files ────────────────────────────────────────────────
   if (["db","sqlite","sqlite3","mdb","accdb","dbf","frm","myd","ibd"].includes(ext)) {
     return metaResult(file, `Database file (${ext.toUpperCase()}) — registered in workspace.`);
   }
 
-  // ── 18. Executable / system ───────────────────────────────────────────
   if (["exe","dll","so","dylib","app","dmg","pkg","msi","deb","rpm","snap","flatpak","appimage"].includes(ext)) {
     return metaResult(file, `Executable/system file (${ext.toUpperCase()}) — registered in workspace.`);
   }
 
-  // ── 19. Everything else — always registered, never a warning ─────────
   return metaResult(file);
 }
 

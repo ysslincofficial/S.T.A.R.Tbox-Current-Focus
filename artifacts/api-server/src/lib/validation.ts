@@ -18,11 +18,17 @@ export const sessionIdParamSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
 });
 
+const sessionDocumentParams = z.object({
+  id: z.string().uuid(),
+  docId: clientGeneratedIdSchema,
+});
+
+export const sessionDocumentParamsSchema = z.object({
+  params: sessionDocumentParams,
+});
+
 export const seedSessionDocumentsDocIdSchema = z.object({
-  params: z.object({
-    id: z.string().uuid(),
-    docId: clientGeneratedIdSchema,
-  }),
+  params: sessionDocumentParams,
   body: z.object({
     name: boundedText(512),
     mimeType: boundedText(128),

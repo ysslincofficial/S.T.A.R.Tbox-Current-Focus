@@ -59,7 +59,6 @@ export const policy = {
   allowPrivateIps: !isProd && process.env.SSRF_ALLOW_PRIVATE_IPS === "true",
 };
 
-// ── IP classification ─────────────────────────────────────────────────────────
 
 function v4ToInt(ip: string): number {
   const p = ip.split(".").map(Number);
@@ -163,10 +162,6 @@ function classify(ip: string): Verdict {
       !v4In(n, "169.254.0.0", 16) &&
       !v4In(n, "100.64.0.0", 10) &&
       !v4In(n, "0.0.0.0", 8) &&
-      !v4In(n, "127.0.0.0", 8) &&
-      !v4In(n, "10.0.0.0", 8) &&
-      !v4In(n, "172.16.0.0", 12) &&
-      !v4In(n, "192.168.0.0", 16) &&
       !v4In(n, "224.0.0.0", 4) &&
       !v4In(n, "240.0.0.0", 4);
 
@@ -213,7 +208,6 @@ function classify(ip: string): Verdict {
   return { blocked: true, reason: "not an IP address" };
 }
 
-// ── URL validation / authorization ────────────────────────────────────────────
 
 export function normalizeHost(host: string): string {
   let h = host.toLowerCase().trim();

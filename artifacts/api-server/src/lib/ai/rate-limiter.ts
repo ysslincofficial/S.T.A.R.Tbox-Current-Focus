@@ -4,12 +4,15 @@ import type { AiProviderName, AiRateLimitSnapshot } from "./types.js";
 
 export interface RateLimitLease {
   commit(actualTokens?: number): void;
+  release(): void;
 }
 
 interface TokenRecord {
   at: number;
   tokens: number;
 }
+
+type ReserveResult = { lease: RateLimitLease } | { waitMs: number };
 
 const UNIT_MS: Readonly<Record<string, number>> = {
   ms: 1,
@@ -60,7 +63,8 @@ export class SlidingWindowRateLimiter {
   private mutex: Promise<void> = Promise.resolve();
   private remoteRequestsRemaining: number | undefined;
   private remoteTokensRemaining: number | undefined;
-  private remoteResetAt: number | null = null;
+  private remoteRequestsResetAt: number | null = null;
+  private remoteTokensResetAt: number | null = null;
 
   constructor(
     private readonly requestsPerMinute: number,
@@ -71,40 +75,64 @@ export class SlidingWindowRateLimiter {
   ) {}
 
   async acquire(estimatedTokens: number, signal?: AbortSignal): Promise<RateLimitLease> {
-    let releaseMutex: () => void = () => {};
-    const previous = this.mutex;
-    this.mutex = new Promise<void>((resolve) => {
-      releaseMutex = resolve;
-    });
+    const reserved = Math.floor(estimatedTokens);
+    if (Number.isFinite(reserved) && reserved > this.tokensPerMinute) {
+      throw new AiError(
+        this.provider,
+        "ai_rate_limited",
+        "AI request exceeds the configured token budget.",
+        { retryable: false },
+      );
+    }
 
-    await previous;
-    try {
-      return await this.reserve(estimatedTokens, signal);
-    } finally {
-      releaseMutex();
+    const deadline = this.queueTimeoutMs > 0 ? Date.now() + this.queueTimeoutMs : null;
+
+    while (true) {
+      if (signal?.aborted) throw abortReason(signal, this.provider);
+
+      const result = await this.withLock(() => this.tryReserve(Math.max(0, reserved)), signal, deadline);
+      if ("lease" in result) return result.lease;
+
+      if (deadline !== null && Date.now() + result.waitMs > deadline) {
+        throw this.rateLimited(result.waitMs);
+      }
+
+      await sleep(result.waitMs, signal, this.provider);
     }
   }
 
   observeHeaders(headers: Headers): void {
-    this.remoteRequestsRemaining = readRemaining(headers.get("x-ratelimit-remaining-requests"));
-    this.remoteTokensRemaining = readRemaining(headers.get("x-ratelimit-remaining-tokens"));
-
     const now = Date.now();
-    const resetDurations = [
-      parseDurationMs(headers.get("x-ratelimit-reset-requests")),
-      parseDurationMs(headers.get("x-ratelimit-reset-tokens")),
-      parseRetryAfterMs(headers.get("retry-after")),
-    ].filter((value): value is number => value !== undefined);
 
-    this.remoteResetAt =
-      resetDurations.length > 0 ? now + Math.min(...resetDurations) : null;
+    const requestsRemaining = readRemaining(headers.get("x-ratelimit-remaining-requests"));
+    if (requestsRemaining !== undefined) {
+      this.remoteRequestsRemaining = requestsRemaining;
+      const reset =
+        parseDurationMs(headers.get("x-ratelimit-reset-requests")) ??
+        parseRetryAfterMs(headers.get("retry-after"));
+      this.remoteRequestsResetAt = reset !== undefined ? now + reset : null;
+    }
+
+    const tokensRemaining = readRemaining(headers.get("x-ratelimit-remaining-tokens"));
+    if (tokensRemaining !== undefined) {
+      this.remoteTokensRemaining = tokensRemaining;
+      const reset =
+        parseDurationMs(headers.get("x-ratelimit-reset-tokens")) ??
+        parseRetryAfterMs(headers.get("retry-after"));
+      this.remoteTokensResetAt = reset !== undefined ? now + reset : null;
+    }
   }
 
   snapshot(now = Date.now()): AiRateLimitSnapshot {
     this.prune(now);
+    this.expireRemote(now);
     const localRequests = Math.max(0, this.requestsPerMinute - this.requestTimes.length);
     const usedTokens = this.tokenRecords.reduce((sum, record) => sum + record.tokens, 0);
     const localTokens = Math.max(0, this.tokensPerMinute - usedTokens);
+
+    const resets = [this.remoteRequestsResetAt, this.remoteTokensResetAt].filter(
+      (value): value is number => value !== null,
+    );
 
     return {
       requestsRemaining:
@@ -115,49 +143,118 @@ export class SlidingWindowRateLimiter {
         this.remoteTokensRemaining === undefined
           ? localTokens
           : Math.min(localTokens, this.remoteTokensRemaining),
-      resetAt: this.remoteResetAt,
+      resetAt: resets.length > 0 ? Math.min(...resets) : null,
     };
   }
 
-  private async reserve(estimatedTokens: number, signal?: AbortSignal): Promise<RateLimitLease> {
-    const reserved = Math.min(
-      Math.max(0, Math.floor(estimatedTokens)),
-      this.tokensPerMinute,
-    );
-    const deadline = this.queueTimeoutMs > 0 ? Date.now() + this.queueTimeoutMs : null;
+  private async withLock<T>(
+    fn: () => T,
+    signal: AbortSignal | undefined,
+    deadline: number | null,
+  ): Promise<T> {
+    let releaseMutex: () => void = () => {};
+    const previous = this.mutex;
+    this.mutex = new Promise<void>((resolve) => {
+      releaseMutex = resolve;
+    });
 
-    while (true) {
-      if (signal?.aborted) throw abortReason(signal, this.provider);
+    try {
+      await this.waitForTurn(previous, signal, deadline);
+      return fn();
+    } finally {
+      releaseMutex();
+    }
+  }
 
-      const now = Date.now();
-      this.prune(now);
-      const waitMs = Math.max(this.requestWaitMs(now), this.tokenWaitMs(now, reserved));
+  private waitForTurn(
+    previous: Promise<void>,
+    signal: AbortSignal | undefined,
+    deadline: number | null,
+  ): Promise<void> {
+    if (signal?.aborted) return Promise.reject(abortReason(signal, this.provider));
 
-      if (waitMs <= 0) {
-        this.requestTimes.push(now);
-        const record: TokenRecord = { at: now, tokens: reserved };
-        this.tokenRecords.push(record);
-
-        let committed = false;
-        return {
-          commit(actualTokens?: number): void {
-            if (committed) return;
-            committed = true;
-            if (
-              actualTokens !== undefined &&
-              Number.isFinite(actualTokens) &&
-              actualTokens >= 0
-            ) {
-              record.tokens = Math.floor(actualTokens);
-            }
+    return new Promise<void>((resolve, reject) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const cleanup = (): void => {
+        if (timer) clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+      };
+      const onAbort = (): void => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(abortReason(signal as AbortSignal, this.provider));
+      };
+      if (deadline !== null) {
+        timer = setTimeout(
+          () => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            reject(this.rateLimited(Math.max(1, deadline - Date.now())));
           },
-        };
+          Math.max(0, deadline - Date.now()),
+        );
       }
 
-      if (deadline !== null && now + waitMs > deadline) throw this.rateLimited(waitMs);
+      signal?.addEventListener("abort", onAbort, { once: true });
+      previous.then(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve();
+      });
+    });
+  }
 
-      await sleep(waitMs, signal, this.provider);
+  private tryReserve(reserved: number): ReserveResult {
+    const now = Date.now();
+    this.prune(now);
+    this.expireRemote(now);
+
+    const waitMs = Math.max(
+      this.requestWaitMs(now),
+      this.tokenWaitMs(now, reserved),
+      this.remoteRequestWaitMs(now),
+      this.remoteTokenWaitMs(now, reserved),
+    );
+    if (waitMs > 0) return { waitMs };
+
+    this.requestTimes.push(now);
+    const record: TokenRecord = { at: now, tokens: reserved };
+    this.tokenRecords.push(record);
+
+    if (this.remoteRequestsRemaining !== undefined) {
+      this.remoteRequestsRemaining = Math.max(0, this.remoteRequestsRemaining - 1);
     }
+    if (this.remoteTokensRemaining !== undefined) {
+      this.remoteTokensRemaining = Math.max(0, this.remoteTokensRemaining - reserved);
+    }
+
+    let settled = false;
+    return {
+      lease: {
+        commit: (actualTokens?: number): void => {
+          if (settled) return;
+          settled = true;
+          if (
+            actualTokens !== undefined &&
+            Number.isFinite(actualTokens) &&
+            actualTokens >= 0
+          ) {
+            record.tokens = Math.floor(actualTokens);
+          }
+        },
+        release: (): void => {
+          if (settled) return;
+          settled = true;
+          record.tokens = 0;
+          const index = this.requestTimes.indexOf(now);
+          if (index >= 0) this.requestTimes.splice(index, 1);
+        },
+      },
+    };
   }
 
   private prune(now: number): void {
@@ -167,6 +264,17 @@ export class SlidingWindowRateLimiter {
     }
     while (this.tokenRecords.length > 0 && (this.tokenRecords[0] as TokenRecord).at <= cutoff) {
       this.tokenRecords.shift();
+    }
+  }
+
+  private expireRemote(now: number): void {
+    if (this.remoteRequestsResetAt !== null && now >= this.remoteRequestsResetAt) {
+      this.remoteRequestsRemaining = undefined;
+      this.remoteRequestsResetAt = null;
+    }
+    if (this.remoteTokensResetAt !== null && now >= this.remoteTokensResetAt) {
+      this.remoteTokensRemaining = undefined;
+      this.remoteTokensResetAt = null;
     }
   }
 
@@ -190,6 +298,19 @@ export class SlidingWindowRateLimiter {
     }
 
     return 0;
+  }
+
+  private remoteRequestWaitMs(now: number): number {
+    if (this.remoteRequestsRemaining !== 0) return 0;
+    if (this.remoteRequestsResetAt === null) return 0;
+    return Math.max(0, this.remoteRequestsResetAt - now);
+  }
+
+  private remoteTokenWaitMs(now: number, reserved: number): number {
+    if (reserved <= 0) return 0;
+    if (this.remoteTokensRemaining === undefined || this.remoteTokensRemaining >= reserved) return 0;
+    if (this.remoteTokensResetAt === null) return 0;
+    return Math.max(0, this.remoteTokensResetAt - now);
   }
 
   private rateLimited(retryAfterMs: number): AiError {

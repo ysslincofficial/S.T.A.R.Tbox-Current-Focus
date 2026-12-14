@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { Router, type IRouter } from "express";
 import {
   abortError,
@@ -94,8 +95,6 @@ const CULTURAL_FRAMEWORKS: Record<string, string> = {
   "Feminist Economics": "Analyse through feminist economics — surface unpaid care work, gendered labour markets, reproductive economies, and the intersectional impacts of economic structures on different communities.",
 };
 
-// ── POST /synthesize ──────────────────────────────────────────────────────────
-// Accepts an array of frameworks and makes ONE batched AI call for all of them.
 // Backward-compatible: also accepts a single `framework` string.
 
 router.post("/synthesize", validate(synthesizeSchema), async (req, res) => {
@@ -113,7 +112,6 @@ router.post("/synthesize", validate(synthesizeSchema), async (req, res) => {
     return;
   }
 
-  // Build one combined prompt block for all frameworks
   const frameworkBlocks = frameworkList
     .map((fw) => {
       const instruction =
@@ -212,7 +210,24 @@ Return all insight cards as a single JSON array covering every framework above.`
   }
 });
 
-router.get("/ai/status", (_req, res) => {
+function statusAuthorized(req: { get(name: string): string | undefined }): boolean {
+  const token = process.env["API_ACCESS_TOKEN"]?.trim();
+  if (!token) return true;
+  const header = req.get("authorization");
+  const presented = header?.startsWith("Bearer ")
+    ? header.slice(7).trim()
+    : req.get("x-api-key")?.trim();
+  if (!presented) return false;
+  const a = Buffer.from(presented);
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+router.get("/ai/status", (req, res) => {
+  if (!statusAuthorized(req)) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
   res.json(getAiStatus());
 });
 
