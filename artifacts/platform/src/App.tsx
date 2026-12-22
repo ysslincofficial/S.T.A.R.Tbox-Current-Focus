@@ -14,7 +14,7 @@ import { DesignPanelContainer, DESIGN_OPTIONS } from "./DesignPanel";
 import { InventoryContent, INVENTORY_OPTIONS, type SortMode } from "./InventoryPanel";
 import { IdentityAccordionCard, IDENTITY_OPTIONS } from "./IdentityPanel";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
-import { apiFetch } from "./lib/api-auth.js";
+import { apiFetch, setApiToken } from "./lib/api-auth.js";
 
 
 const ECOSYSTEM_DOMAIN_KW: Record<string, string[]> = {
@@ -71,6 +71,27 @@ function PipelineBridge() {
   const synthLoadingRef = useRef(false);
   const synthAbortRef = useRef<AbortController | null>(null);
   const generationRef = useRef(sessionGeneration);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await apiFetch("/api/auth/token");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.token && data.configured) {
+            setApiToken(data.token);
+          } else if (data.development) {
+            setApiToken(data.token);
+          }
+        } else {
+          setApiToken("");
+        }
+      } catch (err) {
+        console.error("Failed to fetch auth token:", err);
+        setApiToken("");
+      }
+    })();
+  }, []);
 
   useEffect(() => {
     if (generationRef.current !== sessionGeneration) {
