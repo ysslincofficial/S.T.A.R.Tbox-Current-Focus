@@ -6,6 +6,7 @@ import { logger } from "./lib/logger";
 import { rateLimit } from "./middlewares/rate-limit.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { requireMutationAuth } from "./middlewares/auth.js";
+import authRouter from "./routes/auth";
 
 const app: Express = express();
 const isProduction = process.env.NODE_ENV === "production";
@@ -74,6 +75,7 @@ app.use(
   requireMutationAuth(process.env.API_ACCESS_TOKEN?.trim() || null, isProduction),
 );
 app.use("/api", router);
+app.use("/api/auth", authRouter);
 
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "Not found" });
