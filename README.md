@@ -1,35 +1,43 @@
-# S.T.A.R.Tbox
+# S.T.A.R.Tbox Development Repository
 
-**Systematic Training and Restoration Toolbox**  
-A YSSL Inc. project for making information and practical development resources easier to use.
+This repository contains the active TypeScript workspace for the S.T.A.R.Tbox software prototype. For the project mission, MAPS relationship, related repositories, and support priorities, see [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md).
 
-YSSL Inc. is a generative development company. We build products, community-development resources, and policy ideas intended to measurably improve the lives of the people and organizations that use them. Our work emphasizes information access, mentorship, training, and paid opportunities for creators, and practical support for small businesses, social enterprises, nonprofits, and communities.
+## Requirements
 
-## About the project
+Use Node.js 24 and pnpm 12, as configured by the CI workflow. From the repository root:
 
-S.T.A.R.Tbox is a developing platform for organizing information, exploring a question or challenge, and turning research into practical next steps. It is being built for people and organizations working through complex business, organizational, creative, and community-development problems.
+```sh
+pnpm install --frozen-lockfile
+```
 
-**MAPS is part of S.T.A.R.Tbox.** It is the lightweight, quick-start guide to the thinking process: a useful pre-code structure for mapping what is known, considering perspectives, testing ideas, and deciding what to do next. MAPS is available now as a standalone HTML guide; the larger S.T.A.R.Tbox software is an active prototype under development.
+Copy `.env.example` to `.env` and add a `GROQ_API_KEY` to enable AI synthesis. An AI provider key is not required for the rest of the app to start; synthesis will be unavailable until configured. Do not commit `.env` or share API keys.
 
-## Project components
+## Run locally
 
-- **MAPS:** a standalone guide for structured inquiry and decision-making. [Open the MAPS repository](https://github.com/ysslincofficial/MAPS).
-- **S.T.A.R.Tbox current focus:** the active TypeScript workspace and application prototype. [Open the current repository](https://github.com/ysslincofficial/STARTbox-Current-Focus).
-- **Earlier consolidation repository:** retained as a related development source, not the current project gateway. [Open the repository](https://github.com/ysslincofficial/STARTbox-To-Be-Consolidated).
+Start the API server:
 
-The current-focus repository has automated typecheck, build, and smoke-test workflows. The software remains a prototype: its implemented behavior should not be confused with the broader product and community-development vision, which includes planned capabilities.
+```sh
+pnpm --filter @workspace/api-server dev
+```
 
-## What support makes possible
+In another terminal, start the web interface:
 
-Sponsorship and other project support help YSSL develop and test its products, compensate people contributing to the work, build a small team, and put useful resources into the communities the projects are intended to serve. For S.T.A.R.Tbox, that means improving the MAPS guide, developing and evaluating the software prototype, and preparing practical resources for organizations to use.
+```sh
+PORT=3000 BASE_PATH=/ pnpm --filter @workspace/platform dev
+```
 
-## License
+Open `http://localhost:3000`. The web interface proxies `/api` requests to the API server on port 8080. For a shared or public deployment, configure `API_ACCESS_TOKEN` and review the security and environment guidance in `.env.example` first.
 
-Original S.T.A.R.Tbox project materials, including MAPS, are governed by the single [STARTbox project MIT License](LICENSE). Third-party software, data, and materials remain subject to their own license terms.
+## Checks
 
-## Project links
+```sh
+pnpm typecheck
+pnpm build
+pnpm test
+```
 
-- [MAPS guide and source](https://github.com/ysslincofficial/MAPS)
-- [Active S.T.A.R.Tbox repository](https://github.com/ysslincofficial/STARTbox-Current-Focus)
-- [Earlier consolidation repository](https://github.com/ysslincofficial/STARTbox-To-Be-Consolidated)
-- [YSSL Inc. GitHub profile](https://github.com/ysslincofficial)
+The CI workflow runs install, typecheck, build, and smoke tests on pushes and pull requests to `main` and `dev`.
+
+## Current implementation
+
+The active workspace includes a React/Vite web interface and an Express API server. Implemented capabilities include session and inventory handling, resource search/scraping, and AI-assisted synthesis when configured. The repository is an active prototype; the broader S.T.A.R.Tbox vision and planned capabilities are described separately in [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md).
