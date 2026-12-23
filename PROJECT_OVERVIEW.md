@@ -22,4 +22,4 @@ Sponsorship and other support help YSSL develop and evaluate the products, pay c
 
 ## Project documentation and license
 
-For installation, configuration, commands, and implemented software behavior, see the [repository README](README.md). Original project materials, including MAPS, are governed by the single [STARTbox project MIT License](LICENSE); third-party software, data, and materials remain subject to their own terms.
+For installation, configuration, commands, and implemented software behavior, see the [repository README](README.md). The project declares the [STARTbox project MIT License](LICENSE) for original materials YSSL Inc. owns or is authorized to license. Third-party software, data, and materials remain subject to their own terms.
