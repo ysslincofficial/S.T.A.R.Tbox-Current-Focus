@@ -42,6 +42,10 @@ The CI workflow runs install, typecheck, build, and smoke tests on pushes and pu
 
 The active workspace includes a React/Vite web interface and an Express API server. Implemented capabilities include session and inventory handling, resource search/scraping, and AI-assisted synthesis when configured. The repository is an active prototype; the broader S.T.A.R.Tbox vision and planned capabilities are described separately in [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md).
 
+## Support this work
+
+Support the development of YSSL projects through [GitHub Sponsors](https://github.com/sponsors/ysslincofficial).
+
 ## License
 
 Original S.T.A.R.Tbox project materials are governed by the single [STARTbox project MIT License](LICENSE). The license applies to materials YSSL Inc. owns or is authorized to license; third-party software and materials remain subject to their own terms.
