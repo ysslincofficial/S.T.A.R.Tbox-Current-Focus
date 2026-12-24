@@ -12,7 +12,7 @@ S.T.A.R.Tbox brings together a method for exploring complex questions and a deve
 
 ## Project components
 
-- [MAPS](https://github.com/ysslincofficial/MAPS) — the lightweight guide and quick-start method.
+- [MAPS](https://github.com/ysslincofficial/S.T.A.R.Tbox-MAPS-Guide) — the lightweight guide and quick-start method.
 - [S.T.A.R.Tbox current focus](https://github.com/ysslincofficial/STARTbox-Current-Focus) — the active TypeScript software prototype.
 - [Earlier consolidation repository](https://github.com/ysslincofficial/STARTbox-To-Be-Consolidated) — a related earlier development source, retained for context.
 
