@@ -40,11 +40,11 @@ The CI workflow runs install, typecheck, build, and smoke tests on pushes and pu
 
 ## Current implementation
 
-The active workspace includes a React/Vite web interface and an Express API server. Implemented capabilities include session and inventory handling, resource search/scraping, and AI-assisted synthesis when configured. The repository is an active prototype; the broader S.T.A.R.Tbox vision and planned capabilities are described separately in [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md).
+The active workspace includes a React/Vite web interface and an Express API server. Implemented prototype areas include session and inventory flows, resource search and scraping, and optional AI-assisted synthesis when a provider is configured. The broader S.T.A.R.Tbox vision and planned capabilities are described separately in [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md); they are not all implemented in this workspace.
 
 ## What support enables
 
-Support helps us develop and test the active S.T.A.R.Tbox prototype, improve information-gathering and analysis workflows, and make practical tools available to people and organizations. We share working features, experiments, and next steps in the project overview.
+Support helps us develop and test the active S.T.A.R.Tbox prototype, including information gathering, inventory, resource search and scraping, and optional AI-assisted synthesis. Provider-dependent features require configuration, and the platform is not presented as a finished service.
 
 We share what is working, what remains experimental, and what we are working toward.
 
